@@ -1,0 +1,7 @@
+# Developer tooling (one shared .venv locally). Each service also has its own requirements.txt.
+pytest>=8.3
+ruff>=0.8
+mypy>=1.13
+bandit[toml]>=1.8
+pip-audit>=2.7
+types-requests

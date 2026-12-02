@@ -1,0 +1,26 @@
+# Rendered by the nginx image's envsubst step. ${CLIENT_HOST} / ${ADMIN_HOST} come from the environment.
+# TLS is terminated here in production (see docker-compose.prod.yml and DEPLOYMENT_GUIDE.md).
+map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+
+upstream gateway { server api-gateway:8000; keepalive 16; }
+
+# Shared security headers
+map $host $csp {
+  default "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+}
+
+server {
+  listen 80;
+  server_name ${CLIENT_HOST};
+  root /usr/share/nginx/client;
+  include /etc/nginx/templates/common.inc;
+}
+
+server {
+  listen 80;
+  server_name ${ADMIN_HOST};
+  root /usr/share/nginx/admin;
+  # Optional: restrict the admin portal to office / VPN addresses
+  # allow 203.0.113.0/24; deny all;
+  include /etc/nginx/templates/common.inc;
+}

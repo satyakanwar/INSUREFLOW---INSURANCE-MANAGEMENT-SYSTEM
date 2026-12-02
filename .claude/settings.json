@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest:*)", "Bash(pytest:*)", "Bash(ruff:*)", "Bash(mypy:*)", "Bash(bandit:*)",
+      "Bash(npm run lint:*)", "Bash(npm run typecheck:*)", "Bash(npm test:*)", "Bash(npm run build:*)",
+      "Bash(python scripts/devtool.py check:*)", "Bash(python scripts/devtool.py services:*)", "Bash(git status:*)", "Bash(git diff:*)"
+    ],
+    "ask": [
+      "Bash(python scripts/devtool.py setup-db:*)", "Bash(python scripts/devtool.py migrate:*)", "Bash(python -m alembic:*)",
+      "Bash(docker compose:*)", "Bash(git push:*)", "Bash(npm install:*)", "Bash(pip install:*)"
+    ],
+    "deny": [
+      "Read(./var/keys/**)", "Read(./var/local-secrets.json)", "Read(./**/.env)", "Read(./var/demo-credentials.txt)",
+      "Bash(dropdb:*)", "Bash(alembic downgrade:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "python .claude/hooks/guard_bash.py" }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "Edit|Write|MultiEdit", "hooks": [{ "type": "command", "command": "python .claude/hooks/format_python.py" }] }
+    ]
+  }
+}

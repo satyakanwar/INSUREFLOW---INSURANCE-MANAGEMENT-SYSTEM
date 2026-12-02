@@ -1,0 +1,241 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "api-gateway",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "api_gateway.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/api-gateway",
+        "--port",
+        "8000"
+      ],
+      "envFile": "${workspaceFolder}/backend/api-gateway/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "auth-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "auth_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/auth-service",
+        "--port",
+        "8001"
+      ],
+      "envFile": "${workspaceFolder}/backend/auth-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "customer-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "customer_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/customer-service",
+        "--port",
+        "8002"
+      ],
+      "envFile": "${workspaceFolder}/backend/customer-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "product-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "product_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/product-service",
+        "--port",
+        "8003"
+      ],
+      "envFile": "${workspaceFolder}/backend/product-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "quotation-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "quotation_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/quotation-service",
+        "--port",
+        "8004"
+      ],
+      "envFile": "${workspaceFolder}/backend/quotation-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "policy-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "policy_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/policy-service",
+        "--port",
+        "8005"
+      ],
+      "envFile": "${workspaceFolder}/backend/policy-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "payment-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "payment_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/payment-service",
+        "--port",
+        "8006"
+      ],
+      "envFile": "${workspaceFolder}/backend/payment-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "claims-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "claims_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/claims-service",
+        "--port",
+        "8007"
+      ],
+      "envFile": "${workspaceFolder}/backend/claims-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "document-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "document_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/document-service",
+        "--port",
+        "8008"
+      ],
+      "envFile": "${workspaceFolder}/backend/document-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "notification-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "notification_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/notification-service",
+        "--port",
+        "8009"
+      ],
+      "envFile": "${workspaceFolder}/backend/notification-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "audit-service",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "audit_service.main:create_application",
+        "--factory",
+        "--app-dir",
+        "backend/audit-service",
+        "--port",
+        "8010"
+      ],
+      "envFile": "${workspaceFolder}/backend/audit-service/.env",
+      "justMyCode": true,
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "pytest: current file",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": [
+        "${file}",
+        "-q"
+      ],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": false
+    },
+    {
+      "name": "Smoke test (live services)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/scripts/smoke_test.py",
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "All backend",
+      "configurations": [
+        "api-gateway",
+        "auth-service",
+        "customer-service",
+        "product-service",
+        "quotation-service",
+        "policy-service",
+        "payment-service",
+        "claims-service",
+        "document-service",
+        "notification-service",
+        "audit-service"
+      ],
+      "stopAll": true
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "InsureFlow: start all services",
+      "type": "shell",
+      "command": ".\\scripts\\start-all.ps1",
+      "problemMatcher": []
+    },
+    {
+      "label": "InsureFlow: stop all services",
+      "type": "shell",
+      "command": ".\\scripts\\stop-all.ps1",
+      "problemMatcher": []
+    },
+    {
+      "label": "InsureFlow: status",
+      "type": "shell",
+      "command": ".\\scripts\\status.ps1",
+      "problemMatcher": []
+    },
+    {
+      "label": "InsureFlow: run all checks (CI locally)",
+      "type": "shell",
+      "command": ".\\scripts\\check-all.ps1",
+      "problemMatcher": []
+    },
+    {
+      "label": "InsureFlow: smoke test",
+      "type": "shell",
+      "command": ".\\.venv\\Scripts\\python.exe scripts\\smoke_test.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Client portal: dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}/frontend/client-portal"
+      },
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Admin portal: dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": {
+        "cwd": "${workspaceFolder}/frontend/admin-portal"
+      },
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ]
+}

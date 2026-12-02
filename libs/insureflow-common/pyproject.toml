@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "insureflow-common"
+version = "1.0.0"
+description = "Technical plumbing shared by InsureFlow services (no business logic, no data access to other services)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "sqlalchemy>=2.0.36",
+  "httpx>=0.27",
+  "pyjwt[crypto]>=2.9",
+  "pika>=1.3",
+]
+
+[tool.setuptools.packages.find]
+include = ["insureflow_common*"]
+
+[tool.setuptools.package-data]
+insureflow_common = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --import-mode=importlib"

@@ -1,0 +1,43 @@
+### InsureFlow manual API walkthrough (VS Code REST Client: click "Send Request" above each block)
+@gw = http://localhost:8000/api/v1
+@email = walkthrough@example.com
+
+### 1. Register
+POST {{gw}}/auth/register
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "Walkthrough123", "fullName": "Walk Through", "phone": "+919800000077"}
+
+### 2. Login (copy accessToken into @token below)
+# @name login
+POST {{gw}}/auth/customer/login
+Content-Type: application/json
+
+{"email": "{{email}}", "password": "Walkthrough123"}
+
+###
+@token = {{login.response.body.accessToken}}
+
+### 3. Plans (public)
+# @name plans
+GET {{gw}}/plans
+
+### 4. Premium estimate (public)
+POST {{gw}}/quotes/estimate
+Content-Type: application/json
+
+{"planId": "{{plans.response.body.items[0].id}}", "sumInsured": 500000, "members": [{"relationship": "SELF", "age": 30}]}
+
+### 5. Saved quote
+POST {{gw}}/quotes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"planId": "{{plans.response.body.items[0].id}}", "sumInsured": 500000, "members": [{"relationship": "SELF", "age": 30}]}
+
+### 6. My policies
+GET {{gw}}/policies
+Authorization: Bearer {{token}}
+
+### 7. Health of every service
+GET http://localhost:8000/health/services

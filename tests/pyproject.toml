@@ -1,0 +1,3 @@
+[tool.pytest.ini_options]
+testpaths = ["e2e"]
+addopts = "-q --import-mode=importlib -p no:cacheprovider"

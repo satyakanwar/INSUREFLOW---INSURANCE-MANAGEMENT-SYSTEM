@@ -1,0 +1,25 @@
+# HTTPS for production. Certificates: sudo certbot certonly --standalone -d ${CLIENT_HOST} -d ${ADMIN_HOST}
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${CLIENT_HOST};
+  ssl_certificate /etc/letsencrypt/live/${CLIENT_HOST}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${CLIENT_HOST}/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  root /usr/share/nginx/client;
+  include /etc/nginx/templates/common.inc;
+}
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${ADMIN_HOST};
+  ssl_certificate /etc/letsencrypt/live/${CLIENT_HOST}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${CLIENT_HOST}/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  root /usr/share/nginx/admin;
+  include /etc/nginx/templates/common.inc;
+}
+# Redirect plain HTTP to HTTPS in production
+server { listen 80 default_server; server_name _; return 301 https://$host$request_uri; }

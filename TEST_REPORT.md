@@ -1,0 +1,103 @@
+# Test report – InsureFlow v1.0
+
+**Date:** 2026-12-01
+**Environment:** Linux build sandbox. Python 3.12, Node 22, PostgreSQL 16 (real databases: one per service plus `*_test` copies). RabbitMQ was **not available** in the sandbox.
+
+Every result below was produced by actually running the command. The final section lists what could **not** be verified here.
+
+## Results
+
+| Gate | Command | Result |
+|---|---|---|
+| Python lint and format | `ruff check` / `ruff format --check` (backend, libs, scripts, tests, .claude) | **Pass** (0 findings) |
+| Python types | `mypy` on the shared library and all 11 service packages | **Pass** (0 issues in 12 packages) |
+| Security (static) | `bandit -ll` | **Pass**: 0 high, 0 medium (11 low: expected `subprocess` use in developer scripts) |
+| Dependencies (Python) | `pip-audit` on all service requirements | **Pass**: no known vulnerabilities |
+| Dependencies (npm, runtime) | `npm audit --audit-level=high --omit=dev`, both portals | **Pass**: 0 vulnerabilities, after upgrading Zod 3 → 4 to clear GHSA-mrhx-c7xc-m3w5 |
+| Migrations | `devtool.py migrate` on fresh databases, then `alembic check` for all 10 services | **Pass**: all apply; models and migrations match |
+| Python tests | `python -m pytest` (root) | **105 passed**, 0 failed, 0 skipped (14.5 s) |
+| Frontend: client portal | `eslint` (0 warnings), `tsc`, `vitest`, `vite build` | **Pass**: 11 tests |
+| Frontend: admin portal | same | **Pass**: 3 tests |
+| Live system | 11 uvicorn processes + `scripts/smoke_test.py` through the gateway | **10 pass, 1 warn** (event-driven steps need RabbitMQ; see below) |
+
+### Python tests by suite
+
+| Suite | Tests | Highlights |
+|---|---|---|
+| insureflow-common | 10 | token tampering/expiry/foreign key; ownership rule; retry → DLQ routing; poison message; outbox survives broker outage; idempotent consumer rolls back on error |
+| api-gateway | 9 | routing; 401 before upstream; `/internal` and service-token blocking; staff-only prefixes; multiple Set-Cookie headers; login rate limit (429); upstream down → 503; dashboard partial results |
+| auth-service | 16 | Argon2 login; lockout; refresh rotation + reuse detection; reset flow; JWKS; service tokens; staff management; MFA |
+| customer-service | 6 | duplicate event ignored; profile/nominee/family rules; KYC review; data isolation |
+| product-service | 4 | seed idempotent; compare; rating versions; dated tax (0% from 2025-09-22) |
+| quotation-service | 14 | pricing formula (hand-checked figures); eligibility; quote ownership; single use; renewal ages |
+| policy-service | 12 | quote matching; underwriting permissions and info loop; payment → policy; KYC gate; wrong amount → compensation; free-look refund; claims eligibility; renewal reminder once; renewal term |
+| payment-service | 7 | server-side verification; forged signature; idempotency; failure + retry; isolation; webhook signature + dedup; refunds manual and event-driven |
+| claims-service | 6 | full lifecycle to settlement; eligibility; duplicates; assignment and high-value limit; isolation; reject reason |
+| document-service | 5 | signature-based type check; size; path traversal; isolation; signed links (tampered link → 403); one PDF per term |
+| notification-service | 3 | templates; failing SMS provider doesn't block in-app or email; masking; staff work items |
+| audit-service | 3 | records every event once; secrets and health details stripped; admin-only; no write endpoints |
+| **end-to-end** | 10 | full lifecycle through the gateway on 10 real databases (details below) |
+
+### End-to-end scenario (tests/e2e)
+
+All 11 apps ran in one process, each service on its own PostgreSQL database, with real HTTP between services (including service tokens). Events went through outbox → relay → topic routing → idempotent consumers.
+
+1. Register and log in. Notification and customer profile are created from the events.
+2. Browse plans. Saved quote matches the public estimate.
+3. Profile, address, KYC upload and submission. Application created and submitted. Customer cannot approve their own application (403).
+4. Underwriter: assign → request info → customer responds → approve.
+5. Payment: idempotent; forged-signature check; verified.
+   - Policy waits in PENDING_ACTIVATION until KYC is verified, then becomes ACTIVE.
+   - PDF generated; downloaded through a signed link without a token.
+6. Claim submitted → assigned → approved for ₹80,000 → settled. The policy's remaining sum insured drops to ₹9,20,000.
+7. Renewal reminder sent once. Renewal quote → renew → pay. Term 2 starts, the claims counter resets, and a second PDF is generated.
+8. Cancellation approved. The refund is calculated and processed automatically by Payment Service.
+9. Authorization:
+   - another customer gets 404 on the policy and application, sees 0 claims, and gets 403 on staff and audit endpoints;
+   - an anonymous request gets 401;
+   - `/internal` returns 404 even for a super admin.
+10. Audit contains 16 required event types. The dashboard aggregates figures from every service.
+
+### Live run (real processes)
+
+All 11 services started with uvicorn on the real development databases and reported healthy. The smoke test passed:
+- registration and login;
+- plan catalogue;
+- quotation, with Quotation → Product calling over HTTP using a real service token;
+- KYC upload, with a fake PDF rejected (415);
+- application, with Policy → Quotation and Customer;
+- underwriter approval and KYC verification;
+- idempotent payment;
+- server-side verification, with a forged signature rejected;
+- authorization boundaries (404/404/403).
+
+With RabbitMQ unreachable:
+- services stayed healthy and serving;
+- consumer threads kept reconnecting;
+- **22 events stayed safely in the outboxes**, waiting for the broker.
+
+The built portals (`vite preview`) served correctly; `/api` proxied to the gateway; deep links fell back to `index.html`.
+
+Also checked manually:
+- `auth_svc` is refused a connection to `policy_db` (database ownership enforced);
+- the audit trigger blocks `DELETE` ("audit_records is append-only");
+- the Claude Code guard hook blocks `DROP DATABASE` (exit 2).
+
+## Not verified in this environment (please run on your machine)
+
+| Item | Why not | How to verify |
+|---|---|---|
+| Live RabbitMQ (publisher confirms, consumers, TTL retry queues, DLQ) | No broker in the sandbox. Routing logic is unit-tested with a fake channel; the same handlers ran in E2E via the in-memory broker. | Start RabbitMQ, run `scripts/smoke_test.py`: steps 10–12 should PASS. Optionally, stop a consumer service and check its `*.dlq` queue. |
+| PowerShell scripts (`setup`, `start-all`, `stop-all`, `status`, `check-all`, `check-env`) | No PowerShell in the sandbox. The bash equivalents were exercised. | Run them on Windows; report any error output. |
+| Windows-specific behaviour (paths, Windows services, `taskkill /T`) | Linux sandbox | DEVELOPMENT_GUIDE steps 1–7 |
+| Docker images and Compose stack | No Docker in the sandbox. YAML parses and all 26 variables resolve. | `docker compose up -d --build` (DEPLOYMENT_GUIDE §1) |
+| Azure VM deployment, TLS, Blob storage adapter, backups | Needs Azure | DEPLOYMENT_GUIDE §2–5 |
+| Browser-level UI testing | No browser in the sandbox. Components and forms are unit-tested; builds verified. | Click through DEVELOPMENT_GUIDE §6. Adding Playwright tests is recommended. |
+| Load (NFR-01) and accessibility audit (NFR-11) | Out of scope for this run | k6/Locust; axe or Lighthouse |
+
+## Known limitations (by design for v1)
+
+- Mock payment, email and SMS providers. Razorpay and real providers have interfaces only.
+- Reimbursement claims only; settlement is recorded, not paid out.
+- In-process rate limiter. That suits a single VM; use Redis if the gateway is ever scaled out.
+- The frontend bundle is about 160 KB gzipped per portal (Vite warns above 500 KB uncompressed). Route-level code splitting would reduce it.

@@ -1,0 +1,283 @@
+# InsureFlow - Docker Compose (optional; local Windows development does not need Docker).
+# 1) python scripts/devtool.py init-docker-env   (writes .env for Compose with generated secrets)
+# 2) docker compose up -d --build                 (http://localhost and http://admin.localhost)
+# Only Nginx publishes a port. Services, PostgreSQL and RabbitMQ stay on the private network.
+name: insureflow
+
+x-service: &service
+  restart: unless-stopped
+  networks: [backend]
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    rabbitmq: { condition: service_healthy }
+  environment: &common-env
+    APP_ENV: ${APP_ENV:-docker}
+    LOG_JSON: "true"
+    EVENT_BUS: rabbitmq
+    RABBITMQ_URL: amqp://insureflow_app:${RABBITMQ_PASSWORD:?}@rabbitmq:5672/insureflow
+    AUTH_SERVICE_URL: http://auth-service:8000
+    AUTH_JWKS_URL: http://auth-service:8000/.well-known/jwks.json
+    CORS_ORIGINS: ""
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      CUSTOMER_DB_PASSWORD: ${CUSTOMER_DB_PASSWORD:?}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?}
+      QUOTATION_DB_PASSWORD: ${QUOTATION_DB_PASSWORD:?}
+      POLICY_DB_PASSWORD: ${POLICY_DB_PASSWORD:?}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
+      CLAIMS_DB_PASSWORD: ${CLAIMS_DB_PASSWORD:?}
+      DOCUMENT_DB_PASSWORD: ${DOCUMENT_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, timeout: 3s, retries: 20 }
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      RABBITMQ_DEFAULT_USER: insureflow_app
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?}
+      RABBITMQ_DEFAULT_VHOST: insureflow
+    volumes: ["rabbitdata:/var/lib/rabbitmq"]
+    healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"], interval: 10s, timeout: 5s, retries: 12 }
+    # Management UI is not published. Use: docker compose port / SSH tunnel, or uncomment for local use only:
+    # ports: ["127.0.0.1:15672:15672"]
+
+  migrate:
+    build: { context: ., dockerfile: infrastructure/docker/migrate.Dockerfile }
+    networks: [backend]
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      AUTH_DATABASE_URL: postgresql+psycopg://auth_svc:${AUTH_DB_PASSWORD:?}@postgres:5432/auth_db
+      CUSTOMER_DATABASE_URL: postgresql+psycopg://customer_svc:${CUSTOMER_DB_PASSWORD:?}@postgres:5432/customer_db
+      PRODUCT_DATABASE_URL: postgresql+psycopg://product_svc:${PRODUCT_DB_PASSWORD:?}@postgres:5432/product_db
+      QUOTATION_DATABASE_URL: postgresql+psycopg://quotation_svc:${QUOTATION_DB_PASSWORD:?}@postgres:5432/quotation_db
+      POLICY_DATABASE_URL: postgresql+psycopg://policy_svc:${POLICY_DB_PASSWORD:?}@postgres:5432/policy_db
+      PAYMENT_DATABASE_URL: postgresql+psycopg://payment_svc:${PAYMENT_DB_PASSWORD:?}@postgres:5432/payment_db
+      CLAIMS_DATABASE_URL: postgresql+psycopg://claims_svc:${CLAIMS_DB_PASSWORD:?}@postgres:5432/claims_db
+      DOCUMENT_DATABASE_URL: postgresql+psycopg://document_svc:${DOCUMENT_DB_PASSWORD:?}@postgres:5432/document_db
+      NOTIFICATION_DATABASE_URL: postgresql+psycopg://notification_svc:${NOTIFICATION_DB_PASSWORD:?}@postgres:5432/notification_db
+      AUDIT_DATABASE_URL: postgresql+psycopg://audit_svc:${AUDIT_DB_PASSWORD:?}@postgres:5432/audit_db
+    entrypoint: ["sh", "-c", "for s in auth customer product quotation policy payment claims document notification audit; do U=$$(printenv $$(echo $$s | tr a-z A-Z)_DATABASE_URL); (cd backend/$$s-service && python -m alembic -x url=$$U upgrade head) || exit 1; done"]
+
+  auth-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: auth-service, PACKAGE: auth_service }
+    image: ${REGISTRY:-insureflow}/auth-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: auth-service
+      DATABASE_URL: postgresql+psycopg://auth_svc:${AUTH_DB_PASSWORD:?}@postgres:5432/auth_db
+      SERVICE_CLIENT_ID: auth-service
+      SERVICE_CLIENT_SECRET: ${AUTH_CLIENT_SECRET:?}
+      JWT_PRIVATE_KEY_PATH: "/run/keys/jwt_private.pem"
+      SERVICE_CLIENTS: "${SERVICE_CLIENTS_JSON:?}"
+      CLIENT_PORTAL_URL: "${PUBLIC_BASE_URL:-http://localhost}"
+      ADMIN_PORTAL_URL: "${ADMIN_BASE_URL:-http://admin.localhost}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      STAFF_MFA_REQUIRED: "${STAFF_MFA_REQUIRED:-false}"
+      REQUIRE_EMAIL_VERIFICATION: "${REQUIRE_EMAIL_VERIFICATION:-false}"
+    volumes: ["./var/keys/jwt_private.pem:/run/keys/jwt_private.pem:ro"]
+
+  customer-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: customer-service, PACKAGE: customer_service }
+    image: ${REGISTRY:-insureflow}/customer-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: customer-service
+      DATABASE_URL: postgresql+psycopg://customer_svc:${CUSTOMER_DB_PASSWORD:?}@postgres:5432/customer_db
+      SERVICE_CLIENT_ID: customer-service
+      SERVICE_CLIENT_SECRET: ${CUSTOMER_CLIENT_SECRET:?}
+
+  product-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: product-service, PACKAGE: product_service }
+    image: ${REGISTRY:-insureflow}/product-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: product-service
+      DATABASE_URL: postgresql+psycopg://product_svc:${PRODUCT_DB_PASSWORD:?}@postgres:5432/product_db
+      SERVICE_CLIENT_ID: product-service
+      SERVICE_CLIENT_SECRET: ${PRODUCT_CLIENT_SECRET:?}
+
+  quotation-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: quotation-service, PACKAGE: quotation_service }
+    image: ${REGISTRY:-insureflow}/quotation-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: quotation-service
+      DATABASE_URL: postgresql+psycopg://quotation_svc:${QUOTATION_DB_PASSWORD:?}@postgres:5432/quotation_db
+      SERVICE_CLIENT_ID: quotation-service
+      SERVICE_CLIENT_SECRET: ${QUOTATION_CLIENT_SECRET:?}
+      PRODUCT_SERVICE_URL: "http://product-service:8000"
+      POLICY_SERVICE_URL: "http://policy-service:8000"
+
+  policy-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: policy-service, PACKAGE: policy_service }
+    image: ${REGISTRY:-insureflow}/policy-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: policy-service
+      DATABASE_URL: postgresql+psycopg://policy_svc:${POLICY_DB_PASSWORD:?}@postgres:5432/policy_db
+      SERVICE_CLIENT_ID: policy-service
+      SERVICE_CLIENT_SECRET: ${POLICY_CLIENT_SECRET:?}
+      QUOTATION_SERVICE_URL: "http://quotation-service:8000"
+      CUSTOMER_SERVICE_URL: "http://customer-service:8000"
+
+  payment-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: payment-service, PACKAGE: payment_service }
+    image: ${REGISTRY:-insureflow}/payment-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: payment-service
+      DATABASE_URL: postgresql+psycopg://payment_svc:${PAYMENT_DB_PASSWORD:?}@postgres:5432/payment_db
+      SERVICE_CLIENT_ID: payment-service
+      SERVICE_CLIENT_SECRET: ${PAYMENT_CLIENT_SECRET:?}
+      POLICY_SERVICE_URL: "http://policy-service:8000"
+      PAYMENT_PROVIDER: "mock"
+      MOCK_PAYMENT_SECRET: "${MOCK_PAYMENT_SECRET:?}"
+
+  claims-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: claims-service, PACKAGE: claims_service }
+    image: ${REGISTRY:-insureflow}/claims-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: claims-service
+      DATABASE_URL: postgresql+psycopg://claims_svc:${CLAIMS_DB_PASSWORD:?}@postgres:5432/claims_db
+      SERVICE_CLIENT_ID: claims-service
+      SERVICE_CLIENT_SECRET: ${CLAIMS_CLIENT_SECRET:?}
+      POLICY_SERVICE_URL: "http://policy-service:8000"
+
+  document-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: document-service, PACKAGE: document_service }
+    image: ${REGISTRY:-insureflow}/document-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: document-service
+      DATABASE_URL: postgresql+psycopg://document_svc:${DOCUMENT_DB_PASSWORD:?}@postgres:5432/document_db
+      SERVICE_CLIENT_ID: document-service
+      SERVICE_CLIENT_SECRET: ${DOCUMENT_CLIENT_SECRET:?}
+      POLICY_SERVICE_URL: "http://policy-service:8000"
+      CLAIMS_SERVICE_URL: "http://claims-service:8000"
+      STORAGE_BACKEND: "${STORAGE_BACKEND:-local}"
+      LOCAL_STORAGE_DIR: "/app/var/storage"
+      AZURE_STORAGE_ACCOUNT_URL: "${AZURE_STORAGE_ACCOUNT_URL:-}"
+      DOWNLOAD_SIGNING_KEY: "${DOWNLOAD_SIGNING_KEY:?}"
+      PUBLIC_GATEWAY_URL: "${PUBLIC_BASE_URL:-http://localhost}"
+    volumes: ["documents:/app/var/storage"]
+
+  notification-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: notification-service, PACKAGE: notification_service }
+    image: ${REGISTRY:-insureflow}/notification-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: notification-service
+      DATABASE_URL: postgresql+psycopg://notification_svc:${NOTIFICATION_DB_PASSWORD:?}@postgres:5432/notification_db
+      SERVICE_CLIENT_ID: notification-service
+      SERVICE_CLIENT_SECRET: ${NOTIFICATION_CLIENT_SECRET:?}
+      MAIL_DIR: "/app/var/mail"
+    volumes: ["mail:/app/var/mail"]
+
+  audit-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: audit-service, PACKAGE: audit_service }
+    image: ${REGISTRY:-insureflow}/audit-service:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: audit-service
+      DATABASE_URL: postgresql+psycopg://audit_svc:${AUDIT_DB_PASSWORD:?}@postgres:5432/audit_db
+      SERVICE_CLIENT_ID: audit-service
+      SERVICE_CLIENT_SECRET: ${AUDIT_CLIENT_SECRET:?}
+
+  api-gateway:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: api-gateway, PACKAGE: api_gateway }
+    image: ${REGISTRY:-insureflow}/api-gateway:${TAG:-latest}
+    environment:
+      <<: *common-env
+      SERVICE_NAME: api-gateway
+      SERVICE_CLIENT_ID: api-gateway
+      SERVICE_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
+      TRUST_FORWARDED_FOR: "true"
+      AUTH_URL: http://auth-service:8000
+      CUSTOMER_URL: http://customer-service:8000
+      PRODUCT_URL: http://product-service:8000
+      QUOTATION_URL: http://quotation-service:8000
+      POLICY_URL: http://policy-service:8000
+      PAYMENT_URL: http://payment-service:8000
+      CLAIMS_URL: http://claims-service:8000
+      DOCUMENT_URL: http://document-service:8000
+      NOTIFICATION_URL: http://notification-service:8000
+      AUDIT_URL: http://audit-service:8000
+
+  web:
+    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile }
+    image: ${REGISTRY:-insureflow}/web:${TAG:-latest}
+    restart: unless-stopped
+    networks: [backend]
+    depends_on: [api-gateway]
+    environment:
+      CLIENT_HOST: ${CLIENT_HOST:-localhost}
+      ADMIN_HOST: ${ADMIN_HOST:-admin.localhost}
+    ports: ["80:80"]
+
+networks:
+  backend: {}
+
+volumes:
+  pgdata: {}
+  rabbitdata: {}
+  documents: {}
+  mail: {}

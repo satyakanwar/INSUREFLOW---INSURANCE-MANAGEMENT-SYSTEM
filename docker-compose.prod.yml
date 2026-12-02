@@ -1,0 +1,37 @@
+# Production overrides for the Azure Ubuntu VM:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# - HTTPS on 443 (certificates from certbot on the host, mounted read-only)
+# - documents in Azure Blob Storage via the VM's managed identity
+# - JSON logs with rotation, prod settings (no API docs, secure cookies, staff MFA)
+x-logging: &logging
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+x-prod-env: &prod-env
+  APP_ENV: prod
+
+services:
+  web:
+    <<: *logging
+    ports: ["80:80", "443:443"]
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./infrastructure/nginx/tls.conf.template:/etc/nginx/templates/tls.conf.template:ro
+  api-gateway: { <<: *logging, environment: { <<: *prod-env } }
+  auth-service:
+    <<: *logging
+    environment: { <<: *prod-env, COOKIE_SECURE: "true", STAFF_MFA_REQUIRED: "true", REQUIRE_EMAIL_VERIFICATION: "true" }
+  customer-service: { <<: *logging, environment: { <<: *prod-env } }
+  product-service: { <<: *logging, environment: { <<: *prod-env } }
+  quotation-service: { <<: *logging, environment: { <<: *prod-env } }
+  policy-service: { <<: *logging, environment: { <<: *prod-env } }
+  payment-service: { <<: *logging, environment: { <<: *prod-env } }
+  claims-service: { <<: *logging, environment: { <<: *prod-env } }
+  document-service:
+    <<: *logging
+    environment: { <<: *prod-env, STORAGE_BACKEND: azure, AZURE_STORAGE_CONTAINER: documents }
+  notification-service: { <<: *logging, environment: { <<: *prod-env } }
+  audit-service: { <<: *logging, environment: { <<: *prod-env } }
+  postgres: { <<: *logging }
+  rabbitmq: { <<: *logging }
