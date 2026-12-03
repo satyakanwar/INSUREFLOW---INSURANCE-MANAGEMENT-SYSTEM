@@ -12,17 +12,19 @@ from insureflow_common.events import record_event
 from insureflow_common.http import ServiceClient
 from insureflow_common.security import ADMIN, SUPER_ADMIN, Principal, ensure_owner_or_perm
 
+from .assessment.worker import enqueue, latest
 from .db import NumberSequence, OutboxEvent
-from .models import Claim, ClaimInfoRequest, ClaimStatusHistory
+from .models import Claim, ClaimAssessment, ClaimInfoRequest, ClaimStatusHistory
 from .schemas import ClaimCreate
 
 PRODUCER = "claims-service"
 OPEN_STATES = ("SUBMITTED", "UNDER_REVIEW", "ADDITIONAL_INFO_REQUIRED", "APPROVED", "SETTLEMENT_PENDING")
+REVIEW_STATES = {"SUBMITTED", "UNDER_REVIEW", "ADDITIONAL_INFO_REQUIRED"}
 
 
 class ClaimsService:
-    def __init__(self, session: Session, policy: ServiceClient | None, high_value_limit: int) -> None:
-        self.s, self.policy, self.limit = session, policy, Decimal(high_value_limit)
+    def __init__(self, session: Session, policy: ServiceClient | None, high_value_limit: int, ai_enabled: bool = False) -> None:
+        self.s, self.policy, self.limit, self.ai_enabled = session, policy, Decimal(high_value_limit), ai_enabled
 
     def _event(self, et: str, c: Claim, actor: Principal | None, **extra: Any) -> None:
         record_event(
@@ -123,6 +125,8 @@ class ClaimsService:
         self.s.add(c)
         self.s.flush()
         self._event("ClaimSubmitted", c, actor, claimed_amount=c.claimed_amount, member_name=c.member_name)
+        if self.ai_enabled:
+            enqueue(self.s, c, "SUBMITTED")
         return c
 
     def assign(self, actor: Principal, claim_id: uuid.UUID, officer_id: uuid.UUID | None) -> Claim:
@@ -166,9 +170,53 @@ class ClaimsService:
             raise AppError("No open information request", code="NO_OPEN_REQUEST", status_code=409)
         req.response, req.status, req.answered_at, req.document_ids = response, "ANSWERED", utcnow(), [str(d) for d in document_ids]
         c.document_ids = sorted(set(c.document_ids) | set(req.document_ids))
-        self._move(c, "UNDER_REVIEW", actor)
+        # Back to the officer if one is assigned; otherwise to the queue (the request came from the automatic check).
+        self._move(c, "UNDER_REVIEW" if c.assigned_officer_id else "SUBMITTED", actor)
         self._event("ClaimInfoProvided", c, actor, officer_id=c.assigned_officer_id)
+        if self.ai_enabled:
+            enqueue(self.s, c, "NEW_DOCUMENTS")
         return c
+
+    # ------------------------------------------------------------------ AI assessment (ADR-019)
+    def assessment(self, actor: Principal, claim_id: uuid.UUID) -> tuple[Claim, ClaimAssessment | None, ClaimAssessment | None]:
+        """(claim, latest run of any status, latest completed run). Staff only: customers never see AI internals."""
+        if not actor.has("claims:read") or actor.is_customer:
+            raise ForbiddenError("You do not have permission for this action")
+        c = self.get(claim_id)
+        return c, latest(self.s, c.id), latest(self.s, c.id, completed_only=True)
+
+    def rerun_assessment(self, actor: Principal, claim_id: uuid.UUID) -> ClaimAssessment:
+        if not self.ai_enabled:
+            raise AppError("AI claim assessment is turned off (CLAIM_AI_ENABLED=false)", code="AI_DISABLED", status_code=409)
+        c = self.get(claim_id, lock=True)
+        self._require(c, REVIEW_STATES, "re-run the assessment")
+        running = self.s.scalar(
+            select(ClaimAssessment).where(ClaimAssessment.claim_id == c.id, ClaimAssessment.status == "RUNNING").limit(1)
+        )
+        if running is not None:
+            raise ConflictError("An assessment is already running for this claim", code="ASSESSMENT_RUNNING")
+        return enqueue(self.s, c, "RERUN")
+
+    def _ai_outcome(self, c: Claim, decision: str, amount: Decimal | None, reason: str | None) -> None:
+        a = latest(self.s, c.id, completed_only=True)
+        if a is None or a.recommendation is None:
+            c.ai_recommendation, c.ai_recommended_amount, c.ai_outcome = None, None, "NO_AI"
+            return
+        c.ai_recommendation, c.ai_recommended_amount = a.recommendation, a.recommended_amount
+        if decision == "REJECT":
+            outcome = "AGREED" if a.recommendation == "REJECT" else "OVERRIDDEN"
+        elif a.recommendation in ("APPROVE", "PARTIAL"):
+            outcome = "AGREED" if a.recommended_amount is not None and amount == Decimal(a.recommended_amount) else "CHANGED"
+        else:
+            outcome = "OVERRIDDEN"
+        if outcome != "AGREED" and (not reason or len(reason.strip()) < 5):
+            raise BusinessRuleError(
+                f"Your decision differs from the AI recommendation ({a.recommendation}"
+                + (f" {a.recommended_amount}" if a.recommended_amount is not None else "")
+                + "); give a reason (at least 5 characters)",
+                code="REASON_REQUIRED",
+            )
+        c.ai_outcome = outcome
 
     def decide(self, actor: Principal, claim_id: uuid.UUID, decision: str, amount: Decimal | None, reason: str | None) -> Claim:
         c = self.get(claim_id, lock=True)
@@ -177,9 +225,10 @@ class ClaimsService:
         if decision == "REJECT":
             if not reason or len(reason.strip()) < 5:
                 raise BusinessRuleError("A reason (at least 5 characters) is required to reject", code="REASON_REQUIRED")
+            self._ai_outcome(c, decision, None, reason)
             c.decision_reason, c.decided_by, c.decided_at = reason, actor.user_id, utcnow()
             self._move(c, "REJECTED", actor, reason)
-            self._event("ClaimRejected", c, actor, reason=reason)
+            self._event("ClaimRejected", c, actor, reason=reason, ai_outcome=c.ai_outcome)
             return c
         if amount is None or amount <= 0:
             raise BusinessRuleError("approvedAmount is required to approve", code="AMOUNT_REQUIRED")
@@ -191,9 +240,10 @@ class ClaimsService:
             raise BusinessRuleError(f"Approved amount exceeds the remaining sum insured ({remaining})", code="EXCEEDS_SUM_INSURED")
         if amount > self.limit and not actor.has("claims:approve_high"):
             raise ForbiddenError(f"Claims above {self.limit:,.0f} need admin approval", code="REQUIRES_ADMIN_APPROVAL")
+        self._ai_outcome(c, decision, amount, reason)
         c.approved_amount, c.decision_reason, c.decided_by, c.decided_at = amount, reason, actor.user_id, utcnow()
         self._move(c, "APPROVED", actor, reason)
-        self._event("ClaimApproved", c, actor, approved_amount=amount)
+        self._event("ClaimApproved", c, actor, approved_amount=amount, ai_outcome=c.ai_outcome)
         return c
 
     def initiate_settlement(self, actor: Principal, claim_id: uuid.UUID) -> Claim:

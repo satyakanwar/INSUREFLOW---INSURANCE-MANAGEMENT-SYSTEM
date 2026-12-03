@@ -642,6 +642,12 @@ class PolicyService:
             "startDate": str(pol.start_date) if pol.start_date else None,
             "endDate": str(pol.end_date) if pol.end_date else None,
             "member": member,
+            # Used by the AI claim assessment (ADR-019) for plan terms and waiting periods; continuity runs from the first term.
+            "planId": str(pol.plan_id),
+            "planCode": pol.plan_code,
+            "firstStartDate": str(pol.terms[0].start_date)
+            if pol.terms and pol.terms[0].start_date
+            else (str(pol.start_date) if pol.start_date else None),
         }
 
     def renewal_basis(self, policy_id: uuid.UUID) -> dict[str, Any]:

@@ -206,6 +206,13 @@ def test_06_claim_lifecycle(gw: TestClient, system: System) -> None:
     claim_id = r.json()["id"]
     o = H(S["officer"])
     assert gw.post(f"/api/v1/claims/{claim_id}/assign", json={}, headers=o).json()["status"] == "UNDER_REVIEW"
+    # AI assessment (ADR-019): claims-service reads the file through document-service with its service token. The synthetic
+    # PDF cannot be opened -> NEED_INFO. An officer is already assigned, so nothing is sent to the customer automatically.
+    assert system.apps["claims"].state.assessor.run_until_idle() == 1
+    ai = gw.get(f"/api/v1/claims/{claim_id}/assessment", headers=o).json()
+    assert ai["latestCompleted"]["recommendation"] == "NEED_INFO" and ai["latestCompleted"]["customerRequest"] is None
+    assert ai["latestCompleted"]["documents"][0]["issue"] == "UNREADABLE"
+    assert gw.get(f"/api/v1/claims/{claim_id}/assessment", headers=c).status_code == 403
     assert (
         gw.post(
             f"/api/v1/claims/{claim_id}/decision",
@@ -214,6 +221,7 @@ def test_06_claim_lifecycle(gw: TestClient, system: System) -> None:
         ).json()["status"]
         == "APPROVED"
     )
+    assert gw.get(f"/api/v1/claims/{claim_id}/assessment", headers=o).json()["aiOutcome"] == "OVERRIDDEN"
     gw.post(f"/api/v1/claims/{claim_id}/settlement/initiate", headers=o)
     r = gw.post(
         f"/api/v1/claims/{claim_id}/settlement/complete",

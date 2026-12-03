@@ -48,3 +48,15 @@ specs/ context/ docs/  specifications, AI context, ADRs, compliance consideratio
 infrastructure/     Dockerfiles, Nginx, backup script, monitoring notes
 .github/workflows/  CI
 ```
+.\scripts\start-all.ps1 -Frontend     # start
+.\scripts\status.ps1                   # check
+# ... work, test in the browser ...
+.\scripts\check-all.ps1                # before committing
+.\scripts\stop-all.ps1                 # finish
+
+
+rabbitmqctl add_vhost insureflow
+rabbitmqctl add_user insureflow_app <password>
+rabbitmqctl change_password insureflow_app <password>
+rabbitmqctl set_permissions -p insureflow insureflow_app ".*" ".*" ".*"
+rabbitmqctl set_user_tags insureflow_app management

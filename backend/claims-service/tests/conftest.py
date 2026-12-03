@@ -22,8 +22,16 @@ class FakePolicy:
         self.policy_id = uuid.uuid4()
         self.remaining = Decimal("1000000.00")
         self.status = "ACTIVE"
+        self.plan_id = uuid.uuid4()
+        self.first_start = "2026-01-01"
+        self.pre_existing = False
+        self.down = False
 
     def get(self, path: str, params: Any = None) -> Any:
+        if self.down:
+            from insureflow_common.errors import DependencyUnavailableError
+
+            raise DependencyUnavailableError("policy-service is unavailable")
         params = params or {}
         reasons = [] if self.status == "ACTIVE" else [f"Policy is {self.status}"]
         if params.get("memberId") not in (None, "m-self"):
@@ -41,7 +49,10 @@ class FakePolicy:
             "remainingSumInsured": str(self.remaining),
             "startDate": "2026-01-01",
             "endDate": "2026-12-31",
-            "member": {"memberId": "m-self", "fullName": "Priya Sharma", "relationship": "SELF"},
+            "member": {"memberId": "m-self", "fullName": "Priya Sharma", "relationship": "SELF", "preExisting": self.pre_existing},
+            "planId": str(self.plan_id),
+            "planCode": "IND-HLT-01",
+            "firstStartDate": self.first_start,
         }
 
 
@@ -52,7 +63,14 @@ def tokens() -> TokenFactory:
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    return test_settings(Settings, "CLAIMS_TEST_DATABASE_URL", high_value_claim_limit=500000)
+    return test_settings(
+        Settings,
+        "CLAIMS_TEST_DATABASE_URL",
+        high_value_claim_limit=500000,
+        claim_ai_worker_enabled=False,  # tests drive the assessment worker directly
+        foundry_endpoint="",
+        ocr_provider="none",
+    )
 
 
 @pytest.fixture(scope="session")
@@ -74,7 +92,9 @@ def policy() -> FakePolicy:
 
 @pytest.fixture
 def client(settings: Settings, db: Database, tokens: TokenFactory, policy: FakePolicy) -> Iterator[TestClient]:
-    app = create_application(settings, db=db, verifier=tokens.verifier(), bus=InMemoryBroker(), clients={"policy": policy})
+    app = create_application(
+        settings, db=db, verifier=tokens.verifier(), bus=InMemoryBroker(), clients={"policy": policy}, chat_model=None, ocr=None
+    )
     with TestClient(app) as c:
         yield c
 

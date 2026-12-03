@@ -67,6 +67,7 @@ EVENT_CATALOG: dict[str, tuple[str, str, str]] = {
     "ClaimRejected": ("claims.claim.rejected", "claim", "claim_id"),
     "ClaimSettlementInitiated": ("claims.claim.settlement_initiated", "claim", "claim_id"),
     "ClaimSettled": ("claims.claim.settled", "claim", "claim_id"),
+    "ClaimAssessmentCompleted": ("claims.claim.assessment_completed", "claim", "claim_id"),
     "DocumentUploaded": ("document.document.uploaded", "document", "document_id"),
     "DocumentVerified": ("document.document.verified", "document", "document_id"),
     "DocumentRejected": ("document.document.rejected", "document", "document_id"),

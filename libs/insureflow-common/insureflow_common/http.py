@@ -113,3 +113,31 @@ class ServiceClient:
 
     def post(self, path: str, json: Any = None) -> Any:
         return self.request("POST", path, json=json)
+
+    def get_bytes(self, path: str, max_bytes: int | None = None) -> bytes:
+        """GET a binary body (e.g. a document's content). Retries like GET; refuses bodies above max_bytes."""
+        url = f"{self.base_url}{path}"
+        last_exc: Exception | None = None
+        for attempt in range(self.retries + 1):
+            try:
+                headers = {**self._headers(), "accept": "*/*"}
+                with self.client.stream("GET", url, headers=headers) as resp:
+                    if resp.status_code >= 500 and attempt < self.retries:
+                        time.sleep(0.2 * (2**attempt))
+                        continue
+                    if resp.status_code >= 400:
+                        resp.read()
+                        self._raise_for(resp)
+                    chunks, total = [], 0
+                    for chunk in resp.iter_bytes():
+                        total += len(chunk)
+                        if max_bytes is not None and total > max_bytes:
+                            raise AppError(f"{self.name} returned a file larger than allowed", code="FILE_TOO_LARGE", status_code=413)
+                        chunks.append(chunk)
+                    return b"".join(chunks)
+            except httpx.HTTPError as exc:
+                last_exc = exc
+                log.warning("%s GET %s failed (attempt %s): %s", self.name, path, attempt + 1, exc)
+                if attempt < self.retries:
+                    time.sleep(0.2 * (2**attempt))
+        raise DependencyUnavailableError(f"{self.name} is unavailable") from last_exc

@@ -122,3 +122,24 @@ export interface KnowledgeDocument {
   status: KnowledgeDocumentStatus; errorMessage: string | null; sizeBytes: number; sha256: string; pageCount: number | null; chunkCount: number | null;
   embeddingModel: string | null; uploadedBy: string; createdAt: string; updatedAt: string; indexedAt: string | null;
 }
+
+// AI claim assessment (ADR-019). Advisory: the claims officer makes the decision.
+export interface AssessmentCheck { code: string; label: string; status: "PASS" | "WARN" | "FAIL" | "NA"; detail: string }
+export interface AssessmentDocument {
+  documentId: string; filename: string; category: string; docType: string; typeConfidence: string | null; readMethod: string;
+  extractMethod: string | null; pages: number; issue: string | null; issueDetail: string | null; ignored: string | null; duplicateOf: string[];
+  fields: Record<string, unknown>;
+}
+export interface ClaimAssessment {
+  id: string; runNo: number; trigger: string; status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "SUPERSEDED"; attempts: number;
+  errorMessage: string | null; mode: "AI" | "RULES_ONLY" | null; model: string | null; recommendation: "APPROVE" | "PARTIAL" | "REJECT" | "NEED_INFO" | null;
+  recommendedAmount: Money | null; confidence: "HIGH" | "MEDIUM" | "LOW" | null; reasons: { code: string; text: string }[]; checks: AssessmentCheck[];
+  deductions: { label: string; amount: Money; reason: string }[]; riskFlags: { code: string; severity: string; detail: string }[];
+  documents: AssessmentDocument[]; facts: Record<string, unknown>; checklist: { missing?: { key: string; label: string; hint: string }[] };
+  customerRequest: string | null; createdAt: string; startedAt: string | null; completedAt: string | null;
+}
+export interface ClaimAssessmentView {
+  claimId: string; claimNo: string; aiEnabled: boolean; modelConfigured: boolean; ocrEnabled: boolean;
+  latest: ClaimAssessment | null; latestCompleted: ClaimAssessment | null;
+  aiRecommendation: string | null; aiRecommendedAmount: Money | null; aiOutcome: "AGREED" | "CHANGED" | "OVERRIDDEN" | "NO_AI" | null;
+}

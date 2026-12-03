@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { ClaimAssessmentPanel } from "../components/claim-assessment";
 import { DocumentList } from "../components/documents";
 import { Checkbox, Input, Select, Textarea } from "../components/ui/form";
 import { Modal } from "../components/ui/overlay";
@@ -21,9 +22,10 @@ function useListParams() {
   return { params, set, page: Number(params.get("page") ?? 1) };
 }
 
-function ReasonModal({ open, title, label: l, confirm, danger, onClose, onSubmit, loading, extra }:
-  { open: boolean; title: string; label: string; confirm: string; danger?: boolean; loading?: boolean; onClose: () => void; onSubmit: (text: string) => void; extra?: React.ReactNode }) {
+function ReasonModal({ open, title, label: l, confirm, danger, onClose, onSubmit, loading, extra, initial }:
+  { open: boolean; title: string; label: string; confirm: string; danger?: boolean; loading?: boolean; onClose: () => void; onSubmit: (text: string) => void; extra?: React.ReactNode; initial?: string }) {
   const [text, setText] = useState("");
+  useEffect(() => { if (open) setText(initial ?? ""); }, [open, initial]);
   return (
     <Modal open={open} title={title} onClose={onClose} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button>
       <Button variant={danger ? "danger" : "primary"} disabled={text.trim().length < 5} loading={loading} onClick={() => onSubmit(text)}>{confirm}</Button></>}>
@@ -314,6 +316,7 @@ export function ClaimDetailPage() {
   const act = useAction("post", "Claim updated");
   const [modal, setModal] = useState<"" | "info" | "reject" | "approve" | "settle" | "assign">("");
   const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
   const [assignee, setAssignee] = useState("");
   const [settle, setSettle] = useState({ referenceNo: "", settledOn: new Date().toISOString().slice(0, 10) });
   if (isLoading) return <Loading />;
@@ -329,8 +332,8 @@ export function ClaimDetailPage() {
         {reviewable && can(user?.roles, "claims:assign") && <Button variant="secondary" onClick={() => setModal("assign")}>Assign...</Button>}
         {c.status === "UNDER_REVIEW" && canDecide && <>
           <Button variant="secondary" onClick={() => setModal("info")}>Request information</Button>
-          <Button variant="danger" onClick={() => setModal("reject")}>Reject</Button>
-          <Button onClick={() => { setAmount(c.claimedAmount); setModal("approve"); }}>Approve</Button>
+          <Button variant="danger" onClick={() => { setNote(""); setModal("reject"); }}>Reject</Button>
+          <Button onClick={() => { setAmount(c.claimedAmount); setNote(""); setModal("approve"); }}>Approve</Button>
         </>}
         {c.status === "APPROVED" && can(user?.roles, "claims:settle") && <Button loading={act.isPending} onClick={() => post("settlement/initiate")}>Initiate settlement</Button>}
         {c.status === "SETTLEMENT_PENDING" && can(user?.roles, "claims:settle") && <Button onClick={() => setModal("settle")}>Record settlement</Button>}
@@ -343,6 +346,8 @@ export function ClaimDetailPage() {
               ["Decision note", c.decisionReason ?? "-"], ["Settlement", c.settlementReference ? `${inr(c.settledAmount)} · ${date(c.settledOn)} · ${c.settlementReference}` : "-"]]} />
             <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm"><span className="font-medium">Diagnosis / treatment:</span> {c.diagnosisSummary}</p>
           </Card>
+          <ClaimAssessmentPanel claimId={c.id} canDecide={c.status === "UNDER_REVIEW" && !!canDecide} canRerun={reviewable && can(user?.roles, "claims:decide")}
+            onUseAi={(decision, aiAmount, aiNote) => { setNote(aiNote); if (decision === "REJECT") setModal("reject"); else { setAmount(aiAmount ?? c.claimedAmount); setModal("approve"); } }} />
           <Card title="Policy at submission">
             <DescriptionList items={Object.entries(c.policySnapshot).map(([k, v]) => [label(k.replace(/([A-Z])/g, "_$1")), String(v ?? "-")] as [string, string])} />
             <Link className="mt-3 inline-block text-sm text-brand-700" to={`/policies/${c.policyId}`}>Open policy</Link>
@@ -353,8 +358,8 @@ export function ClaimDetailPage() {
         <Card title="History" className="h-fit"><Timeline items={c.history.map((h) => ({ title: label(h.toStatus), subtitle: h.actorRole ? label(h.actorRole) : undefined, at: h.at, note: h.note }))} /></Card>
       </div>
       <ReasonModal open={modal === "info"} title="Request information" label="Message to the claimant" confirm="Send" loading={act.isPending} onClose={() => setModal("")} onSubmit={(t) => post("request-info", { message: t })} />
-      <ReasonModal open={modal === "reject"} title="Reject claim" label="Reason (shared with the claimant)" confirm="Reject claim" danger loading={act.isPending} onClose={() => setModal("")} onSubmit={(t) => post("decision", { decision: "REJECT", reason: t })} />
-      <ReasonModal open={modal === "approve"} title="Approve claim" label="Assessment note (deductions etc.)" confirm="Approve" loading={act.isPending} onClose={() => setModal("")}
+      <ReasonModal open={modal === "reject"} initial={note} title="Reject claim" label="Reason (shared with the claimant)" confirm="Reject claim" danger loading={act.isPending} onClose={() => setModal("")} onSubmit={(t) => post("decision", { decision: "REJECT", reason: t })} />
+      <ReasonModal open={modal === "approve"} initial={note} title="Approve claim" label="Assessment note (deductions etc.)" confirm="Approve" loading={act.isPending} onClose={() => setModal("")}
         onSubmit={(t) => post("decision", { decision: "APPROVE", approvedAmount: amount, reason: t })}
         extra={<div className="mb-3"><Input label={`Approved amount (claimed ${inr(c.claimedAmount)})`} type="number" value={amount} onChange={(e) => setAmount(e.target.value)} hint="Amounts above the high-value limit need an admin." /></div>} />
       <Modal open={modal === "settle"} title="Record settlement" onClose={() => setModal("")} footer={<Button disabled={settle.referenceNo.length < 4} loading={act.isPending}

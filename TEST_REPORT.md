@@ -131,3 +131,31 @@ duplicates, configuration), `libs/insureflow-common/tests/test_storage.py` (20: 
 **Not verified here:** calls to a real Microsoft Foundry deployment, Azure AI Search or Azure Blob Storage (no
 credentials in the sandbox; all Azure clients are mocked). Verify with the probe and the live tests after configuring
 `.env` (RAG_IMPLEMENTATION.md section 5a).
+
+## Addendum 2026-12-03: AI claim assessment (ADR-019)
+
+**Environment:** Linux build sandbox, Python 3.12, PostgreSQL 16, Node 22. Copies of `backend/claims-service`,
+`backend/policy-service`, `backend/document-service`, `backend/assistant-service`, `libs/insureflow-common` and both
+portals. The other services, the API gateway and `tests/e2e` were **not** run here (the e2e claim test was extended
+and must be run on Windows with `.\scripts\check-all.ps1`).
+
+| Gate | Command | Result |
+|---|---|---|
+| claims-service tests | `pytest backend/claims-service/tests` | **21 passed** (6 existing + 15 new in `test_assessment.py`) |
+| Other affected suites | policy-service, document-service, assistant-service, `libs/insureflow-common/tests` | **Pass** (12, 23, 201 + 4 skipped, 32) |
+| Lint / format / types | `ruff check`, `ruff format --check`, `mypy claims_service` | **Pass** |
+| Security (static) | `bandit -r claims_service` | 0 high, 0 medium (1 low, pre-existing `assert`) |
+| Migrations | `alembic upgrade head`, `downgrade 0001`, `upgrade head`, `alembic check` on `claims_db` | **Pass**, no drift |
+| Portals | `eslint`, `tsc`, `vitest`, `vite build` (admin and client) | **Pass** |
+
+`test_assessment.py` covers: rules-only assessment end to end (documents fetched through the document-service client,
+PDF text, classification, deductions, AI outcome AGREED / REASON_REQUIRED), automatic request for a missing receipt and
+re-assessment after the customer responds, AI proposal capped by the checks (amount and confidence), waiting-period
+failure forcing REJECT and an officer override, scans without OCR left for the officer and read after enabling OCR,
+foreign / wrong-category documents ignored, re-used bill flagged, retries then FAILED when policy-service is down,
+checklist and permissions (customers cannot see the assessment), AI switched off, check rules (sub-limit, co-payment,
+sum insured, specified illness, accident exemption, critical illness, patient mismatch), guards, reading/parsing, and
+the Document Intelligence client (mock transport).
+
+**Not verified here:** calls to a real Foundry deployment or Azure Document Intelligence (mocked), and `tests/e2e`.
+

@@ -91,6 +91,9 @@ class System:
                 extra.update(download_signing_key="e2e-signing", local_storage_dir=str(tmp / "storage"))
             if name == "notification":
                 extra["mail_dir"] = str(tmp / "mail")
+            if name == "claims":
+                # AI claim assessment (ADR-019): no real model/OCR in tests; the test runs the worker itself.
+                extra.update(claim_ai_worker_enabled=False, foundry_endpoint="", ocr_provider="none")
             settings = test_settings(cfg.Settings, f"{name.upper()}_TEST_DATABASE_URL", **extra)
             db = Database(settings.database_url)
             reset_database(db.engine, dbmod.Base.metadata)
@@ -107,7 +110,7 @@ class System:
             if name == "payment":
                 kwargs["clients"] = {"policy": sc("policy")}
             if name == "claims":
-                kwargs["clients"] = {"policy": sc("policy")}
+                kwargs["clients"] = {"policy": sc("policy"), "document": sc("document"), "product": sc("product")}
             if name == "document":
                 kwargs["clients"] = {"policy": sc("policy"), "claims": sc("claims")}
             app = main.create_application(settings, **kwargs)

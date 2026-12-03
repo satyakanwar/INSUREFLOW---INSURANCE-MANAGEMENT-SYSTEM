@@ -688,7 +688,12 @@ sequenceDiagram
     O->>CLM: request-info
     CLM-->>MQ: ClaimInfoRequested
     C->>CLM: respond + more documents
-    O->>CLM: decision APPROVE amount X (≤ claimed, ≤ remaining)
+    Note over CLM,DOC: AI assessment (ADR-019), background worker
+    CLM->>DOC: GET documents + content (service token)
+    CLM->>CLM: read / OCR, extract, checks, guarded proposal
+    CLM-->>MQ: ClaimAssessmentCompleted (or ClaimInfoRequested if documents are missing)
+    O->>CLM: GET /claims/C/assessment (advisory)
+    O->>CLM: decision APPROVE amount X (≤ claimed, ≤ remaining); ai_outcome recorded
     CLM-->>MQ: ClaimApproved
     O->>CLM: settlement (reference, date)
     CLM-->>MQ: ClaimSettled
@@ -918,6 +923,7 @@ Each decision gets its own file in `docs/adr/`.
 | 012 | Storage/payment/notification adapters chosen by config | Same code local, Docker and Azure |
 | 015-017 | Assistant service: help widget, Azure OpenAI/Blob, knowledge-base RAG with Azure AI Search | See the ADR files |
 | 018 | Microsoft Foundry LLM layer (gpt-oss-20b, any endpoint shape) + shared Blob storage adapters | Model/provider is configuration; one private storage implementation |
+| 019 | AI claim assessment inside claims-service: documents -> extraction -> deterministic checks -> guarded proposal; officer decides | Faster, consistent claim review without taking the decision away from a human |
 
 ## 17. Risks and open items
 

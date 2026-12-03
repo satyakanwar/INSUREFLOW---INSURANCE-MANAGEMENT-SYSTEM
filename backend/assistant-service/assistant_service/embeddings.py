@@ -10,11 +10,9 @@ Rules (BR-KB-05):
 import logging
 from typing import Any, Protocol
 
+from insureflow_common.llm.base import EmbeddingError
+
 log = logging.getLogger("assistant.embeddings")
-
-
-class EmbeddingError(Exception):
-    """Embedding failed. The message is safe to show to staff."""
 
 
 class Embedder(Protocol):

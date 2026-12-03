@@ -116,3 +116,55 @@ class ClaimSummary(ApiModel):
     status: str
     assigned_officer_id: uuid.UUID | None
     created_at: datetime
+
+
+# ---------------------------------------------------------------- AI claim assessment (ADR-019)
+class AssessmentOut(ApiModel):
+    id: uuid.UUID
+    run_no: int
+    trigger: str
+    status: str
+    attempts: int
+    error_message: str | None
+    mode: str | None
+    model: str | None
+    prompt_version: str | None
+    recommendation: str | None
+    recommended_amount: Decimal | None
+    confidence: str | None
+    reasons: list[dict[str, Any]]
+    checks: list[dict[str, Any]]
+    deductions: list[dict[str, Any]]
+    risk_flags: list[dict[str, Any]]
+    documents: list[dict[str, Any]]
+    facts: dict[str, Any]
+    checklist: dict[str, Any]
+    customer_request: str | None
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
+class AssessmentView(ApiModel):
+    claim_id: uuid.UUID
+    claim_no: str
+    ai_enabled: bool
+    model_configured: bool
+    ocr_enabled: bool
+    latest: AssessmentOut | None
+    latest_completed: AssessmentOut | None
+    ai_recommendation: str | None
+    ai_recommended_amount: Decimal | None
+    ai_outcome: str | None
+
+
+class ChecklistItem(ApiModel):
+    key: str
+    label: str
+    hint: str
+
+
+class ChecklistOut(ApiModel):
+    claim_type: str
+    required: list[ChecklistItem]
+    optional: list[ChecklistItem]

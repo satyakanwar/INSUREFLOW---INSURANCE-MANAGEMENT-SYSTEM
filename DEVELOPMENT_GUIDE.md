@@ -209,6 +209,27 @@ It runs without Azure (local files, keyword search, quoted answers); see [RAG_IM
 
 It runs 12 checks through the gateway, from registration to policy PDF and notifications.
 
+### 6a. AI claim assessment (ADR-019)
+
+Every submitted claim is checked automatically: claims-service downloads the claim documents from document-service,
+reads them, extracts the data, runs the policy checks and **proposes** APPROVE / PARTIAL (with amount) / REJECT /
+NEED_INFO. The claims officer still makes every decision.
+
+1. **Migrate** the claims database once: `cd backend\claims-service` then `..\..\.venv\Scripts\alembic upgrade head`.
+   Install the new dependency: `..\..\.venv\Scripts\pip install -r requirements.txt` (adds `pypdf`).
+2. **Model (optional but recommended):** copy the `FOUNDRY_*` lines from `backend\assistant-service\.env` into
+   `backend\claims-service\.env` (same endpoint, key and deployment work). Without them the assessment runs in
+   rules-only mode with LOW confidence. See `backend\claims-service\.env.example` for all settings.
+3. **OCR (optional):** for scanned PDFs and phone photos set `OCR_PROVIDER=azure_document_intelligence` plus
+   `AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT` and `_KEY`. Without OCR those files are marked for the officer to read.
+4. **Restart** policy-service, document-service and claims-service (they read `.env` at start). The claims log shows
+   `AI claim assessment on (model=microsoft_foundry, ocr=..., worker=True)`.
+5. **Try it:** in the Client Portal create a HOSPITALISATION claim; the form lists the documents needed. Upload a
+   discharge summary, the final bill and the payment receipt as text PDFs. After a few seconds the Admin Portal claim
+   page shows the **AI assessment** card (recommendation, amount, checks, deductions, documents read, risk flags).
+   Leave out the receipt to see the automatic request to the customer.
+6. **Turn it off** with `CLAIM_AI_ENABLED=false` (claims work exactly as before).
+
 ## 7. Test, lint and type-check
 
 ```powershell

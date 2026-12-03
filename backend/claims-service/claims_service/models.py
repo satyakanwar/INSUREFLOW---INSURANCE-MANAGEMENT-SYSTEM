@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, Date, DateTime, ForeignKey, Numeric, String, Text, Uuid
+from sqlalchemy import JSON, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from insureflow_common.db import IdMixin, TimestampMixin, utcnow
@@ -49,6 +49,10 @@ class Claim(IdMixin, TimestampMixin, Base):
     settled_on: Mapped[date | None] = mapped_column(Date)
     document_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     policy_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    # AI assessment vs the officer's final decision (ADR-019), set when the officer decides.
+    ai_recommendation: Mapped[str | None] = mapped_column(String(12))
+    ai_recommended_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    ai_outcome: Mapped[str | None] = mapped_column(String(12))  # AGREED | CHANGED | OVERRIDDEN | NO_AI
 
     history: Mapped[list["ClaimStatusHistory"]] = relationship(
         order_by="ClaimStatusHistory.at", lazy="selectin", cascade="all, delete-orphan"
@@ -78,3 +82,57 @@ class ClaimInfoRequest(IdMixin, Base):
     status: Mapped[str] = mapped_column(String(10), default="OPEN", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+ASSESSMENT_STATUSES = ("PENDING", "RUNNING", "COMPLETED", "FAILED", "SUPERSEDED")
+RECOMMENDATIONS = ("APPROVE", "PARTIAL", "REJECT", "NEED_INFO")
+
+
+class ClaimAssessment(IdMixin, Base):
+    """One AI assessment run for a claim (ADR-019). The latest run (highest run_no) is the one shown to officers.
+
+    Holds only structured results (document types, extracted fields, checks, proposal); never the full document text."""
+
+    __tablename__ = "claim_assessments"
+    __table_args__ = (
+        UniqueConstraint("claim_id", "run_no", name="uq_assessment_run"),
+        CheckConstraint(f"status IN {ASSESSMENT_STATUSES}", name="ck_assessment_status"),
+        CheckConstraint(f"recommendation IS NULL OR recommendation IN {RECOMMENDATIONS}", name="ck_assessment_rec"),
+        Index("ix_assessment_queue", "status", "next_attempt_at"),
+    )
+    claim_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"), index=True, nullable=False)
+    run_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    trigger: Mapped[str] = mapped_column(String(20), nullable=False)  # SUBMITTED | NEW_DOCUMENTS | RERUN
+    status: Mapped[str] = mapped_column(String(12), default="PENDING", nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_message: Mapped[str | None] = mapped_column(String(500))
+    mode: Mapped[str | None] = mapped_column(String(12))  # AI | RULES_ONLY (no model configured / model failed)
+    documents: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    checklist: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    facts: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    checks: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    recommendation: Mapped[str | None] = mapped_column(String(12))
+    recommended_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    deductions: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    reasons: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    confidence: Mapped[str | None] = mapped_column(String(8))  # HIGH | MEDIUM | LOW
+    risk_flags: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    customer_request: Mapped[str | None] = mapped_column(Text)  # message sent to the customer, if any
+    model: Mapped[str | None] = mapped_column(String(80))
+    prompt_version: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ClaimDocumentFingerprint(IdMixin, Base):
+    """Identifies a bill or file across claims to flag re-used documents (risk flag only, never an automatic rejection)."""
+
+    __tablename__ = "claim_document_fingerprints"
+    __table_args__ = (UniqueConstraint("claim_id", "document_id", name="uq_fingerprint_claim_doc"),)
+    claim_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"), index=True, nullable=False)
+    document_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    sha256: Mapped[str | None] = mapped_column(String(64), index=True)
+    bill_key: Mapped[str | None] = mapped_column(String(200), index=True)  # normalised hospital + bill number
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

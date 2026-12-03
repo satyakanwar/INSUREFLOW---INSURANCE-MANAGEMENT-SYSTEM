@@ -9,7 +9,6 @@ and `Embedder.embed(texts)`. Which provider answers is configuration:
 - `azure_openai` and `anthropic`: the earlier SDK adapters (rag.py / generator.py), kept unchanged.
 """
 
-from .base import ChatModel, Completion, LlmError
-from .endpoint import EndpointConfigError, ResolvedEndpoint, resolve_endpoint
+from insureflow_common.llm import ChatModel, Completion, EndpointConfigError, LlmError, ResolvedEndpoint, resolve_endpoint
 
 __all__ = ["ChatModel", "Completion", "EndpointConfigError", "LlmError", "ResolvedEndpoint", "resolve_endpoint"]

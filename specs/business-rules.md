@@ -72,6 +72,14 @@ admin-editable data, not code. **All premiums and rates are synthetic and illust
 | BR-CL-04 | Reimbursement only. Only the assigned officer (or an admin) decides; approvals above Rs 5,00,000 *(config HIGH_VALUE_CLAIM_LIMIT)* need `claims:approve_high` (ADMIN). | claims `decide` |
 | BR-CL-05 | Settlement is recorded (reference, date, amount = approved amount); no money is moved by InsureFlow. | claims `complete_settlement` |
 | BR-CL-06 | Approved claims reduce the policy's remaining sum insured for the term (via ClaimApproved event). | policy `on_claim_approved` |
+| BR-CL-07 | Required documents per claim type. HOSPITALISATION / DAY_CARE: discharge (day-care) summary, final bill, payment receipt. CRITICAL_ILLNESS: medical certificate of diagnosis + supporting test reports. OTHER: bill, payment receipt, prescription or report. Only documents owned by the claimant and uploaded as CLAIM or MEDICAL count. | claims `assessment/checklist.py` |
+| BR-CL-08 | Every submitted claim (and every customer response with new documents) is assessed automatically. The assessment is **advisory**: it never approves, rejects or pays. Only an officer decides (BR-CL-04). *(config CLAIM_AI_ENABLED)* | claims `assessment/worker.py` |
+| BR-CL-09 | Waiting periods from the plan, counted from the first policy term: initial period (accidents exempt), specified illnesses, maternity -> FAIL; possible pre-existing disease -> WARN for the officer. | claims `assessment/checks.py` |
+| BR-CL-10 | Proposed amount <= min(claimed, billed - non-payable items - excess over sub-limits - co-payment, remaining sum insured). Critical illness: lump sum <= remaining sum insured. | claims `assessment/checks.py` |
+| BR-CL-11 | Proposal guards: missing/unreadable documents -> NEED_INFO; policy not in force or waiting period failed -> REJECT; APPROVE below the claimed amount -> PARTIAL; AI confidence never above the rule-based confidence. | claims `assessment/recommend.py` |
+| BR-CL-12 | Missing or unreadable documents are requested from the customer automatically only while the claim is SUBMITTED and unassigned, at most twice per claim *(config CLAIM_AI_AUTO_REQUEST_DOCUMENTS)*. Scans the system cannot read are left for the officer, not blamed on the customer. | claims `assessment/worker.py` |
+| BR-CL-13 | Re-used documents (same file, same document, or same hospital + bill number in another claim), patient-name mismatches and possible exclusions are risk flags for the officer, never automatic rejections. | claims `assessment/checks.py` |
+| BR-CL-14 | The decision records the AI outcome (AGREED, CHANGED, OVERRIDDEN, NO_AI). A decision that differs from the AI recommendation needs a reason (>= 5 characters). Customers never see the AI assessment. | claims `decide`, `GET /claims/{id}/assessment` |
 
 ## Documents (BR-D)
 | ID | Rule | Where |

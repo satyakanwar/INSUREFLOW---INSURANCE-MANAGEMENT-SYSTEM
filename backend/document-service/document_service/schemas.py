@@ -15,6 +15,7 @@ class DocumentOut(ApiModel):
     original_filename: str
     content_type: str
     size_bytes: int
+    sha256: str
     status: str
     rejection_reason: str | None
     verified_at: datetime | None

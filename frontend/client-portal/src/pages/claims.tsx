@@ -38,6 +38,22 @@ export function ClaimsPage() {
   );
 }
 
+interface DocumentChecklist { claimType: string; required: { key: string; label: string; hint: string }[]; optional: { key: string; label: string }[] }
+
+/** Documents to upload for the chosen claim type (BR-CL-07). Missing or unreadable ones delay the claim. */
+function ClaimChecklist({ claimType }: { claimType: string }) {
+  const { data } = useGet<DocumentChecklist>(["claim-checklist", claimType], "/claims/document-checklist", { claimType }, { staleTime: 3_600_000 });
+  if (!data) return null;
+  return (
+    <div className="mt-4 rounded-lg bg-slate-50 p-3 text-sm">
+      <p className="font-medium">Documents needed for a {label(claimType).toLowerCase()} claim</p>
+      <ul className="mt-1 list-disc pl-5">{data.required.map((r) => <li key={r.key}><span className="font-medium">{r.label}</span> <span className="text-slate-600">- {r.hint}</span></li>)}</ul>
+      {data.optional.length > 0 && <p className="mt-1 text-slate-600">Helpful if you have them: {data.optional.map((o) => o.label).join(", ")}.</p>}
+      <p className="mt-1 text-slate-600">Upload clear PDFs or photos (one document per file). We check them automatically and will ask if anything is missing or unreadable.</p>
+    </div>
+  );
+}
+
 export function NewClaimPage() {
   const navigate = useNavigate();
   const policies = useGet<Page<Policy>>(["policies", "active"], "/policies", { status: "ACTIVE", pageSize: 50 });
@@ -73,6 +89,7 @@ export function NewClaimPage() {
             hint={policy ? `Remaining cover: ${inr(policy.remainingSumInsured, true)}` : undefined} />
           <div className="sm:col-span-2"><Textarea label="Diagnosis and treatment summary" required value={form.diagnosisSummary} onChange={set("diagnosisSummary")} /></div>
         </div>
+        <ClaimChecklist claimType={form.claimType} />
         <div className="mt-4">
           <DocumentUploader category="CLAIM" label="Upload bills / discharge summary" onUploaded={(d) => setDocs((x) => [...x, d])} />
           {docs.length > 0 && <ul className="mt-2 text-sm">{docs.map((d) => <li key={d.id}>✓ {d.originalFilename}</li>)}</ul>}
