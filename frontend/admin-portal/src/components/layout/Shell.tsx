@@ -14,6 +14,8 @@ const NAV: { to: string; label: string; perm?: string; icon: string }[] = [
   { to: "/payments", label: "Payments", perm: "payments:read", icon: "M3 7h18v10H3zM3 11h18" },
   { to: "/claims", label: "Claims", perm: "claims:read", icon: "M12 8v5m0 3h.01M5 20h14L12 4z" },
   { to: "/documents", label: "Documents", perm: "documents:read", icon: "M7 3h7l5 5v13H7zM14 3v5h5" },
+  { to: "/assistant", label: "AI Knowledge Assistant", icon: "M8 10h8M8 14h5M21 12c0 4.4-4 8-9 8a9.9 9.9 0 01-4-.8L3 20l1.4-3.7A7.6 7.6 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z" },
+  { to: "/knowledge-base", label: "AI Knowledge Base", perm: "knowledge:manage", icon: "M4 5a2 2 0 012-2h12v16H6a2 2 0 00-2 2zm0 0v16M8 7h6M8 11h6" },
   { to: "/users", label: "Users & roles", perm: "users:read", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0" },
   { to: "/audit", label: "Audit logs", perm: "audit:read", icon: "M9 5h10M9 12h10M9 19h10M4 5h.01M4 12h.01M4 19h.01" },
   { to: "/reports", label: "Reports", perm: "reports:read", icon: "M4 20V10m6 10V4m6 16v-7m4 7H2" },

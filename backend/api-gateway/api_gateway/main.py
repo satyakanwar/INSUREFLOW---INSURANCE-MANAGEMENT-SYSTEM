@@ -21,7 +21,7 @@ from insureflow_common.security import Principal, TokenVerifier
 
 from .config import Settings
 from .ratelimit import RateLimiter
-from .routing import AUTH_SENSITIVE, is_blocked, is_public, is_staff_only, resolve
+from .routing import ASSISTANT, AUTH_SENSITIVE, is_blocked, is_public, is_staff_only, resolve
 
 log = logging.getLogger("gateway")
 HOP_BY_HOP = {
@@ -161,10 +161,13 @@ def create_application(
         if service is None:
             raise AppError("Not found", code="NOT_FOUND", status_code=404)
         ip = client_ip(request)
-        sensitive = method == "POST" and AUTH_SENSITIVE.match(path)
-        retry = limiter.check(
-            f"auth:{ip}" if sensitive else f"all:{ip}", settings.auth_rate_limit_per_minute if sensitive else settings.rate_limit_per_minute
-        )
+        if method == "POST" and AUTH_SENSITIVE.match(path):
+            bucket, limit = f"auth:{ip}", settings.auth_rate_limit_per_minute
+        elif method == "POST" and ASSISTANT.match(path):
+            bucket, limit = f"assistant:{ip}", settings.assistant_rate_limit_per_minute
+        else:
+            bucket, limit = f"all:{ip}", settings.rate_limit_per_minute
+        retry = limiter.check(bucket, limit)
         if retry is not None:
             return JSONResponse(
                 error_body("RATE_LIMITED", "Too many requests. Please slow down."), status_code=429, headers={"Retry-After": str(retry)}
@@ -184,7 +187,12 @@ def create_application(
         body = await request.body()
         try:
             upstream = await request.app.state.http.request(
-                method, f"{upstreams[service]}{path}", params=request.query_params, content=body, headers=headers
+                method,
+                f"{upstreams[service]}{path}",
+                params=request.query_params,
+                content=body,
+                headers=headers,
+                timeout=settings.assistant_timeout_seconds if service == "assistant" else httpx.USE_CLIENT_DEFAULT,
             )
         except httpx.TimeoutException:
             return JSONResponse(error_body("UPSTREAM_TIMEOUT", f"{service} service timed out"), status_code=504)

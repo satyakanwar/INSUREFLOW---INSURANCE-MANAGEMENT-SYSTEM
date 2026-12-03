@@ -37,8 +37,12 @@ SERVICES: list[tuple[str, str, int, str, str]] = [
     ("document-service", "document_service", 8008, "document_db", "document_svc"),
     ("notification-service", "notification_service", 8009, "notification_db", "notification_svc"),
     ("audit-service", "audit_service", 8010, "audit_db", "audit_svc"),
+    # Knowledge-base documents, chunks and conversations (ADR-017; it was stateless before)
+    ("assistant-service", "assistant_service", 8011, "assistant_db", "assistant_svc"),
 ]
 GATEWAY = ("api-gateway", "api_gateway", 8000)
+# Stateless services: no database, no service client. Still get a .env from .env.example.
+STATELESS: list[tuple[str, str, int]] = []
 
 
 def _secrets() -> dict[str, str]:
@@ -76,7 +80,9 @@ def cmd_init_env(args: argparse.Namespace) -> int:
         print(f"generated RSA key pair in {key_path.parent}")
     clients = {name: sec[f"client:{name}"] for name, *_ in SERVICES}
     clients[GATEWAY[0]] = sec[f"client:{GATEWAY[0]}"]
-    for name, *_ in [*SERVICES, GATEWAY]:
+    for name, *_ in [*SERVICES, GATEWAY, *STATELESS]:
+        if args.service and name != args.service:
+            continue
         sdir = ROOT / "backend" / name
         example, env = sdir / ".env.example", sdir / ".env"
         if not example.exists():
@@ -88,7 +94,7 @@ def cmd_init_env(args: argparse.Namespace) -> int:
         text = example.read_text(encoding="utf-8")
         text = (
             text.replace("__DB_PASSWORD__", sec.get(f"db:{name}", ""))
-            .replace("__SERVICE_CLIENT_SECRET__", sec[f"client:{name}"])
+            .replace("__SERVICE_CLIENT_SECRET__", sec.get(f"client:{name}", ""))
             .replace("__RABBITMQ_PASSWORD__", sec["rabbitmq"])
             .replace("__DOWNLOAD_SIGNING_KEY__", sec["download_signing_key"])
             .replace("__MOCK_PAYMENT_SECRET__", sec["mock_payment_secret"])
@@ -247,6 +253,8 @@ def cmd_services(args: argparse.Namespace) -> int:
     print(f"{GATEWAY[0]:<22} {GATEWAY[1]:<22} {GATEWAY[2]}")
     for name, pkg, port, db, _ in SERVICES:
         print(f"{name:<22} {pkg:<22} {port}  {db}")
+    for name, pkg, port in STATELESS:
+        print(f"{name:<22} {pkg:<22} {port}  (no database)")
     return 0
 
 
@@ -255,6 +263,7 @@ def main() -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("init-env")
     a.add_argument("--force", action="store_true", help="overwrite existing .env files")
+    a.add_argument("--service", help="only this service, e.g. --service assistant-service --force")
     b = sub.add_parser("setup-db")
     b.add_argument("--admin-url", help="superuser URL, default postgresql://postgres@localhost:5432/postgres")
     c = sub.add_parser("migrate")

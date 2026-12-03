@@ -218,7 +218,7 @@ Unique: `code`
 | created_at* | DATETIME |  |
 | updated_at* | DATETIME |  |
 
-Checks: `max_members >= 1`; `plan_type IN ('INDIVIDUAL', 'FAMILY_FLOATER', 'SENIOR_CITIZEN', 'CRITICAL_ILLNESS')`; `min_entry_age >= 0 AND max_entry_age >= min_entry_age`
+Checks: `min_entry_age >= 0 AND max_entry_age >= min_entry_age`; `plan_type IN ('INDIVIDUAL', 'FAMILY_FLOATER', 'SENIOR_CITIZEN', 'CRITICAL_ILLNESS')`; `max_members >= 1`
 
 Unique: `code`
 
@@ -277,7 +277,7 @@ Unique: `plan_id, version`
 | created_at* | DATETIME |  |
 | updated_at* | DATETIME |  |
 
-Checks: `purpose IN ('NEW','RENEWAL')`; `total_premium >= 0`; `status IN ('ACTIVE','USED')`
+Checks: `status IN ('ACTIVE','USED')`; `total_premium >= 0`; `purpose IN ('NEW','RENEWAL')`
 
 Unique: `quote_no`
 
@@ -354,7 +354,7 @@ Unique: `quote_id`; `application_no`
 | created_at* | DATETIME |  |
 | updated_at* | DATETIME |  |
 
-Checks: `status IN ('PENDING_ACTIVATION', 'ACTIVE', 'CANCELLATION_REQUESTED', 'CANCELLED', 'EXPIRED')`; `claims_approved_total >= 0`
+Checks: `claims_approved_total >= 0`; `status IN ('PENDING_ACTIVATION', 'ACTIVE', 'CANCELLATION_REQUESTED', 'CANCELLED', 'EXPIRED')`
 
 Unique: `application_id`; `policy_no`
 
@@ -442,7 +442,7 @@ Checks: `status IN ('OPEN','ANSWERED')`
 | created_at* | DATETIME |  |
 | id* | CHAR(32) | PK |
 
-Unique: `policy_id, term_no`; `payment_id`
+Unique: `payment_id`; `policy_id, term_no`
 
 ### `renewals`
 
@@ -500,9 +500,9 @@ Unique: `quote_id`; `payment_id`
 | created_at* | DATETIME |  |
 | updated_at* | DATETIME |  |
 
-Checks: `purpose IN ('NEW_POLICY','RENEWAL')`; `amount > 0`; `status IN ('PENDING', 'SUCCEEDED', 'FAILED', 'PARTIALLY_REFUNDED', 'REFUNDED')`
+Checks: `amount > 0`; `status IN ('PENDING', 'SUCCEEDED', 'FAILED', 'PARTIALLY_REFUNDED', 'REFUNDED')`; `purpose IN ('NEW_POLICY','RENEWAL')`
 
-Unique: `provider_order_id`; `idempotency_key`; `payment_no`
+Unique: `payment_no`; `idempotency_key`; `provider_order_id`
 
 ### `webhook_logs`
 
@@ -571,7 +571,7 @@ Unique: `refund_no`
 | created_at* | DATETIME |  |
 | updated_at* | DATETIME |  |
 
-Checks: `approved_amount IS NULL OR (approved_amount >= 0 AND approved_amount <= claimed_amount)`; `claim_type IN ('HOSPITALISATION', 'DAY_CARE', 'CRITICAL_ILLNESS', 'OTHER')`; `status IN ('SUBMITTED', 'UNDER_REVIEW', 'ADDITIONAL_INFO_REQUIRED', 'APPROVED', 'REJECTED', 'SETTLEMENT_PENDING', 'SETTLED')`; `claimed_amount > 0`
+Checks: `claim_type IN ('HOSPITALISATION', 'DAY_CARE', 'CRITICAL_ILLNESS', 'OTHER')`; `claimed_amount > 0`; `status IN ('SUBMITTED', 'UNDER_REVIEW', 'ADDITIONAL_INFO_REQUIRED', 'APPROVED', 'REJECTED', 'SETTLEMENT_PENDING', 'SETTLED')`; `approved_amount IS NULL OR (approved_amount >= 0 AND approved_amount <= claimed_amount)`
 
 Unique: `claim_no`
 
@@ -625,7 +625,7 @@ Unique: `claim_no`
 | created_at* | DATETIME |  |
 | updated_at* | DATETIME |  |
 
-Checks: `category IN ('KYC', 'MEDICAL', 'APPLICATION', 'CLAIM', 'POLICY', 'OTHER')`; `status IN ('PENDING', 'VERIFIED', 'REJECTED', 'GENERATED')`; `size_bytes > 0`
+Checks: `category IN ('KYC', 'MEDICAL', 'APPLICATION', 'CLAIM', 'POLICY', 'OTHER')`; `size_bytes > 0`; `status IN ('PENDING', 'VERIFIED', 'REJECTED', 'GENERATED')`
 
 Unique: `storage_key`
 
@@ -694,3 +694,89 @@ Unique: `storage_key`
 Unique: `event_id`
 
 Composite indexes: `ix_audit_entity (entity_type, entity_id)`
+
+## assistant_db (assistant-service)
+
+### `chat_conversations`
+
+| Column | Type | Notes |
+|---|---|---|
+| user_id* | CHAR(32) |  |
+| user_type* | VARCHAR(10) |  |
+| title* | VARCHAR(120) |  |
+| message_count* | INTEGER |  |
+| id* | CHAR(32) | PK |
+| created_at* | DATETIME |  |
+| updated_at* | DATETIME |  |
+
+Checks: `user_type IN ('customer', 'staff')`
+
+Composite indexes: `ix_conv_user_updated (user_id, updated_at)`
+
+### `knowledge_documents`
+
+| Column | Type | Notes |
+|---|---|---|
+| title* | VARCHAR(200) |  |
+| filename* | VARCHAR(255) |  |
+| document_type* | VARCHAR(20) |  |
+| audience* | VARCHAR(10) |  |
+| plan_code | VARCHAR(40) | indexed |
+| version* | INTEGER |  |
+| revision* | INTEGER |  |
+| indexed_revision | INTEGER |  |
+| status* | VARCHAR(12) |  |
+| sha256* | VARCHAR(64) |  |
+| size_bytes* | INTEGER |  |
+| blob_name* | VARCHAR(400) |  |
+| previous_blob_name | VARCHAR(400) |  |
+| page_count | INTEGER |  |
+| chunk_count | INTEGER |  |
+| embedding_model | VARCHAR(120) |  |
+| error_message | TEXT |  |
+| attempts* | INTEGER |  |
+| uploaded_by* | CHAR(32) |  |
+| updated_by | CHAR(32) |  |
+| processing_started_at | DATETIME |  |
+| next_attempt_at | DATETIME |  |
+| indexed_at | DATETIME |  |
+| id* | CHAR(32) | PK |
+| created_at* | DATETIME |  |
+| updated_at* | DATETIME |  |
+
+Checks: `document_type IN ('POLICY_WORDING', 'BROCHURE', 'CLAIM_GUIDE', 'FAQ', 'PROCEDURE', 'OTHER')`; `audience IN ('CUSTOMER', 'STAFF', 'ALL')`; `status IN ('PENDING', 'PROCESSING', 'INDEXED', 'FAILED', 'DELETING')`; `size_bytes > 0`; `version >= 1`
+
+Composite indexes: `ix_kdoc_status_next (status, next_attempt_at)`
+
+### `chat_messages`
+
+| Column | Type | Notes |
+|---|---|---|
+| conversation_id* | CHAR(32) | FK -> chat_conversations.id |
+| role* | VARCHAR(10) |  |
+| content* | TEXT |  |
+| sources* | JSON |  |
+| grounded | BOOLEAN |  |
+| provider | VARCHAR(20) |  |
+| created_at* | DATETIME |  |
+| id* | CHAR(32) | PK |
+
+Checks: `role IN ('user', 'assistant')`
+
+Composite indexes: `ix_msg_conversation_created (conversation_id, created_at)`
+
+### `knowledge_chunks`
+
+| Column | Type | Notes |
+|---|---|---|
+| id* | VARCHAR(80) | PK |
+| document_id* | CHAR(32) | FK -> knowledge_documents.id |
+| revision* | INTEGER |  |
+| chunk_index* | INTEGER |  |
+| page* | INTEGER |  |
+| content* | TEXT |  |
+| created_at* | DATETIME |  |
+
+Checks: `page >= 1`
+
+Composite indexes: `ix_kchunk_document (document_id, revision, chunk_index)`

@@ -5,3 +5,4 @@ mypy>=1.13
 bandit[toml]>=1.8
 pip-audit>=2.7
 types-requests
+reportlab>=4.2  # assistant-service tests build sample PDFs

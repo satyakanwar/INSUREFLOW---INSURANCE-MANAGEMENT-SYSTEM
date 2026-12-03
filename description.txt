@@ -1,0 +1,53 @@
+InsureFlow is a full-stack, microservices-based Insurance Management System designed to digitize and simplify insurance operations. It connects customers and insurance administrators through two separate web portals.
+1. What does the project do?
+The application has two main modules:
+
+1. Client Portal
+
+Customers can register, log in, explore insurance plans, calculate premiums, purchase policies, make payments, upload documents, submit claims and track policy status.
+
+2. Admin Portal
+
+Administrators can manage customers, insurance products, applications, underwriting, policies, payments, claims, documents, employees and reports.
+
+2. Technology and architecture
+The project uses a microservices architecture, where the application is divided into independent services, each responsible for a specific business function.
+Technology	Purpose
+React	Frontend development
+Python + FastAPI	Backend microservices
+PostgreSQL	Database
+RabbitMQ	Communication between services
+API Gateway	Routes frontend requests
+JWT + RBAC	Authentication and authorization
+Docker	Containerization
+Azure Ubuntu VM	Deployment
+
+It includes 10 business microservices:
+1. Authentication Service
+2. Customer Service
+3. Product Service
+4. Quotation Service
+5. Policy Service
+6. Payment Service
+7. Claims Service
+8. Document Service
+9. Notification Service
+10. Audit Service
+3. Example: How does it work?
+Suppose a customer wants to purchase health insurance.
+1. Customer registers and logs in.
+2. Browses available health insurance plans.
+3. Calculates the premium using the Quotation Service.
+4. Submits an insurance application and required documents.
+5. Admin reviews and approves the application.
+6. Customer makes the payment.
+7. Policy Service creates and activates the policy after required checks.
+8. Customer receives a notification and downloads the policy document.
+
+The same system also supports policy renewals and insurance claim processing.
+4. Development approach
+The project follows three important engineering concepts:
+- SDD (Specification-Driven Development): Define requirements and specifications before writing code.
+- Context Engineering: Provide AI coding agents with project knowledge, architecture and coding guidelines.
+- Harness Engineering: Use automated tests, code quality tools and security checks to ensure reliable development.
+Development will initially happen locally on Windows using VS Code, without Docker. Docker and Azure deployment will be introduced later.

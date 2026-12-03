@@ -30,8 +30,14 @@ services:
   claims-service: { <<: *logging, environment: { <<: *prod-env } }
   document-service:
     <<: *logging
-    environment: { <<: *prod-env, STORAGE_BACKEND: azure, AZURE_STORAGE_CONTAINER: documents }
+    # Customer, claim and generated policy documents in PRIVATE Azure Blob containers via the VM's managed identity.
+    environment: { <<: *prod-env, STORAGE_PROVIDER: azure_blob, AZURE_STORAGE_CONTAINER: documents }
   notification-service: { <<: *logging, environment: { <<: *prod-env } }
   audit-service: { <<: *logging, environment: { <<: *prod-env } }
+  assistant-service:
+    <<: *logging
+    # Knowledge-base PDFs in a PRIVATE Azure Blob container via the VM's managed identity (local storage is refused in prod).
+    # Set AZURE_STORAGE_ACCOUNT_URL and the FOUNDRY_* / AZURE_SEARCH_* settings in the Compose .env.
+    environment: { <<: *prod-env, KNOWLEDGE_STORAGE: azure_blob }
   postgres: { <<: *logging }
   rabbitmq: { <<: *logging }

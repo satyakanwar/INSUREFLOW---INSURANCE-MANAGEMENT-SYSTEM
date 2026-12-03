@@ -204,3 +204,22 @@ Access column: *public* (no token), *authenticated* (customer or staff token; th
 | GET | `/health/live` | Live | public (health) |
 | GET | `/health/ready` | Ready | public (health) |
 | GET | `/internal/stats` | Stats | service token (internal, not routed by gateway) |
+
+## Assistant Service (port 8011)
+
+| Method | Path | Summary | Access |
+|---|---|---|---|
+| POST | `/api/v1/assistant/ask` | Ask | public |
+| POST | `/api/v1/assistant/chat` | Chat | authenticated |
+| GET | `/api/v1/assistant/conversations` | List Conversations | authenticated |
+| GET | `/api/v1/assistant/conversations/{conversation_id}` | Get Conversation | authenticated |
+| DELETE | `/api/v1/assistant/conversations/{conversation_id}` | Delete Conversation | authenticated |
+| POST | `/api/v1/assistant/documents` | Upload Document | authenticated |
+| GET | `/api/v1/assistant/documents` | List Documents | authenticated |
+| GET | `/api/v1/assistant/documents/{document_id}` | Get Document | authenticated |
+| PATCH | `/api/v1/assistant/documents/{document_id}` | Update Document | authenticated |
+| DELETE | `/api/v1/assistant/documents/{document_id}` | Delete Document | authenticated |
+| PUT | `/api/v1/assistant/documents/{document_id}/file` | Replace Document File | authenticated |
+| POST | `/api/v1/assistant/documents/{document_id}/reindex` | Reindex Document | authenticated |
+| GET | `/health/live` | Live | public (health) |
+| GET | `/health/ready` | Ready | public (health) |

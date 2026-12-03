@@ -101,3 +101,33 @@ Also checked manually:
 - Reimbursement claims only; settlement is recorded, not paid out.
 - In-process rate limiter. That suits a single VM; use Redis if the gateway is ever scaled out.
 - The frontend bundle is about 160 KB gzipped per portal (Vite warns above 500 KB uncompressed). Route-level code splitting would reduce it.
+
+---
+
+## Addendum 2026-12-02: Microsoft Foundry + Azure Blob Storage (ADR-018)
+
+**Environment:** Linux build sandbox, Python 3.12, PostgreSQL 16, Node 22. Copies of `backend/assistant-service`,
+`backend/document-service`, `libs/insureflow-common` and both portals. Other services, the API gateway and `tests/e2e`
+were **not** re-run here: run `.\scripts\check-all.ps1` on Windows before deploying.
+
+| Gate | Command | Result |
+|---|---|---|
+| Python tests | `pytest backend/assistant-service backend/document-service libs/insureflow-common/tests` | **254 passed**, 4 skipped (live Azure tests, `RUN_AZURE_LIVE_TESTS` not set) |
+| Lint / format | `ruff check`, `ruff format --check` on the same folders | **Pass** |
+| Types | `mypy` (common, assistant_service, document_service; repo config) | **Pass**: 0 issues |
+| Security (static) | `bandit` on the same packages | 0 high, 0 medium (2 low: backoff jitter `random`, test-token constant; same kinds as before) |
+| Migrations | `alembic upgrade head`, `downgrade -1`, `upgrade head` on fresh `assistant_db` and `document_db` | **Pass** (0002 in both) |
+| Client portal | `eslint`, `tsc`, `vitest`, `vite build` | **Pass**: 25 tests |
+| Admin portal | same | **Pass**: 19 tests |
+| Socket-level check | `python -m assistant_service.llm.probe --chat` against a local OpenAI-compatible stub | **Pass** (managed_online, Bearer, 200) |
+
+New suites: `test_foundry_llm.py` (53: endpoint shapes, auth, bodies, Responses API, retries/Retry-After, timeouts, 4xx,
+content filter, parameter fallbacks, no secrets/prompts in logs, embeddings, probe), `test_rag_foundry_and_access.py`
+(22: grounded answers with name/page/version, uncited answers replaced, timeout fallback, Azure AI Search + Foundry
+embeddings, role-restricted STAFF documents, unauthorised access, DOCX, re-index all), document-service
+`test_storage_and_dedup.py` (18: per-category private containers, downloads, legacy rows, 410/503, compensation,
+duplicates, configuration), `libs/insureflow-common/tests/test_storage.py` (20: local and Azure adapters).
+
+**Not verified here:** calls to a real Microsoft Foundry deployment, Azure AI Search or Azure Blob Storage (no
+credentials in the sandbox; all Azure clients are mocked). Verify with the probe and the live tests after configuring
+`.env` (RAG_IMPLEMENTATION.md section 5a).

@@ -27,9 +27,7 @@ def create_application(
     storage: Storage | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
-    storage = storage or build_storage(
-        settings.storage_backend, settings.local_storage_dir, settings.azure_storage_account_url, settings.azure_storage_container
-    )
+    storage = storage or build_storage(settings)
     if clients is None:
         tokens = ServiceTokenProvider(settings.auth_service_url, settings.service_client_id, settings.service_client_secret)
         clients = {

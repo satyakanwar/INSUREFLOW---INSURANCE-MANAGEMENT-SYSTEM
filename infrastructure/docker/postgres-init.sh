@@ -2,7 +2,7 @@
 # Runs once on first start of the postgres container: one role + one database per service.
 # Passwords come from environment variables (see .env.docker.example); nothing is hardcoded.
 set -eu
-for svc in auth customer product quotation policy payment claims document notification audit; do
+for svc in auth customer product quotation policy payment claims document notification audit assistant; do
   var=$(echo "${svc}_DB_PASSWORD" | tr '[:lower:]' '[:upper:]')
   pw=$(eval echo "\${$var}")
   psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<SQL

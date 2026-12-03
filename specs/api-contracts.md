@@ -327,3 +327,40 @@ Request and response schemas per endpoint (from OpenAPI). See API_DOCUMENTATION.
 - **Page_AuditOut_**: `items`*, `total`*, `page`*, `pageSize`*
 
 </details>
+
+## assistant-service
+- **POST `/api/v1/assistant/ask`** - request: `AskIn`; 200: `AskOut`
+- **POST `/api/v1/assistant/chat`** - request: `ChatIn`; 200: `ChatOut`
+- **GET `/api/v1/assistant/conversations`** - request: `-`; 200: `Page_ConversationSummary_`; params: page (query), pageSize (query)
+- **GET `/api/v1/assistant/conversations/{conversation_id}`** - request: `-`; 200: `ConversationDetail`; params: conversation_id (path)
+- **DELETE `/api/v1/assistant/conversations/{conversation_id}`** - request: `-`; 204: `-`; params: conversation_id (path)
+- **POST `/api/v1/assistant/documents`** - request: `Body_upload_document_api_v1_assistant_documents_post`; 202: `KnowledgeDocumentOut`
+- **GET `/api/v1/assistant/documents`** - request: `-`; 200: `Page_KnowledgeDocumentOut_`; params: status (query), audience (query), documentType (query), q (query), page (query), pageSize (query)
+- **GET `/api/v1/assistant/documents/{document_id}`** - request: `-`; 200: `KnowledgeDocumentOut`; params: document_id (path)
+- **PATCH `/api/v1/assistant/documents/{document_id}`** - request: `DocumentPatch`; 200: `KnowledgeDocumentOut`; params: document_id (path)
+- **DELETE `/api/v1/assistant/documents/{document_id}`** - request: `-`; 202: `KnowledgeDocumentOut`; params: document_id (path)
+- **PUT `/api/v1/assistant/documents/{document_id}/file`** - request: `Body_replace_document_file_api_v1_assistant_documents__document_id__file_put`; 202: `KnowledgeDocumentOut`; params: document_id (path)
+- **POST `/api/v1/assistant/documents/{document_id}/reindex`** - request: `-`; 202: `KnowledgeDocumentOut`; params: document_id (path)
+- **GET `/health/live`** - request: `-`; 200: `object`
+- **GET `/health/ready`** - request: `-`; 200: `object`
+
+<details><summary>Schemas</summary>
+
+- **AskIn**: `question`*, `history`
+- **AskOut**: `answer`*, `sources`*, `provider`*, `usedAccount`, `disclaimer`
+- **Body_replace_document_file_api_v1_assistant_documents__document_id__file_put**: `file`*
+- **Body_upload_document_api_v1_assistant_documents_post**: `file`*, `documentType`*, `audience`*, `planCode`, `title`
+- **ChatIn**: `message`*, `conversationId`
+- **ChatMessageOut**: `id`*, `role`*, `content`*, `sources`*, `grounded`*, `createdAt`*
+- **ChatOut**: `conversationId`*, `messageId`*, `answer`*, `sources`*, `grounded`*, `provider`*, `disclaimer`
+- **ConversationDetail**: `id`*, `title`*, `createdAt`*, `updatedAt`*, `messages`*
+- **ConversationSummary**: `id`*, `title`*, `messageCount`*, `createdAt`*, `updatedAt`*
+- **DocumentPatch**: `title`, `documentType`, `audience`, `planCode`
+- **HistoryTurn**: `role`*, `content`*
+- **KnowledgeDocumentOut**: `id`*, `title`*, `filename`*, `documentType`*, `audience`*, `planCode`*, `version`*, `status`*, `errorMessage`*, `sizeBytes`*, `sha256`*, `pageCount`*, `chunkCount`*, `embeddingModel`*, `uploadedBy`*, `createdAt`*, `updatedAt`*, `indexedAt`*
+- **Page_ConversationSummary_**: `items`*, `total`*, `page`*, `pageSize`*
+- **Page_KnowledgeDocumentOut_**: `items`*, `total`*, `page`*, `pageSize`*
+- **assistant_service__kb_routes__SourceOut**: `documentId`*, `documentName`*, `documentType`*, `planCode`, `page`*, `chunkId`*
+- **assistant_service__routes__SourceOut**: `title`*, `url`*
+
+</details>

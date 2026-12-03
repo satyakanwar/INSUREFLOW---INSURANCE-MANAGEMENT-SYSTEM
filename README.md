@@ -11,6 +11,9 @@ and **10 FastAPI microservices** with their own PostgreSQL databases, connected 
   cancellation, submit and track claims, receive notifications.
 - Staff: underwriting queue, KYC/document verification, product and rating-table management with versions and dated tax, policy and
   cancellation management, payments and refunds, claims assessment and settlement records, user and role management, audit log search/export, dashboard and reports.
+- AI assistant: admins upload insurance PDFs to a knowledge base (Admin Portal > AI Knowledge Base); customers ask questions on the
+  *AI Assistant* page and get answers grounded in those documents with page citations, or a clear "not found" (RAG with Azure OpenAI +
+  Azure AI Search, or fully local fallbacks). See [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md).
 
 ## Quick start (Windows, no Docker)
 ```powershell
@@ -29,6 +32,7 @@ Client Portal http://localhost:5173 · Admin Portal http://localhost:5174 (demo 
 | [TESTING_GUIDE.md](TESTING_GUIDE.md) · [TEST_REPORT.md](TEST_REPORT.md) | How to test · latest results |
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Every endpoint and its access level (generated) |
 | [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) | Docker Compose and Azure Ubuntu VM |
+| [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md) | Knowledge-base AI assistant: flow, Azure resources, configuration, API, limits |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Common problems |
 | [specs/](specs/) | Requirements, business rules, acceptance criteria, contracts |
 | [CLAUDE.md](CLAUDE.md), [context/](context/), [.claude/](.claude/) | AI-assistant context and harness |

@@ -30,4 +30,7 @@
 | FR-NOT-01 | In-app notifications (read/unread), email and SMS (mock) for key events | Notification, Client |
 | FR-AUD-01 | Append-only audit trail, search by user/date/action/record, CSV export | Audit, Admin |
 | FR-ADM-01 | Dashboard and reports (applications, policies, payments, claims, revenue, recent activity), CSV export | Gateway, Admin |
+| FR-AST-01 | Help assistant chat widget (bottom-right, client portal): answers questions from help articles (bundled or Azure Blob Storage) and the public plan catalogue with sources, using Azure OpenAI or Claude; works without an LLM (extractive) | Assistant, Client |
+| FR-KB-01 | AI Knowledge Base (admin portal, `knowledge:manage`): upload PDFs with document type, audience and optional plan code; view status, errors and metadata; edit metadata, replace file, re-index, delete (BR-KB-01..06) | Assistant, Admin |
+| FR-KB-02 | AI Assistant page (client portal, signed in): ask questions answered only from authorised uploaded documents with document name + page citations, abstain when nothing relevant is found, keep/list/delete own conversations (BR-KB-07..12) | Assistant, Client |
 | FR-GW-01 | Single entry point, JWT check, coarse RBAC, rate limiting, correlation IDs, health aggregation | Gateway |

@@ -9,6 +9,8 @@ import { AccountPage, AuditPage, DocumentsPage, ReportsPage, UsersPage } from ".
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage } from "./pages/auth";
 import { CustomerDetailPage, CustomersPage } from "./pages/customers";
 import { DashboardPage } from "./pages/dashboard";
+import { KnowledgeAssistantPage } from "./pages/assistant";
+import { KnowledgeBasePage } from "./pages/knowledge";
 import { PlanDetailPage, PlanFormPage, ProductsPage } from "./pages/products";
 import { ApplicationDetailPage, ApplicationsPage, ClaimDetailPage, ClaimsPage, PaymentsPage, PoliciesPage, PolicyDetailPage } from "./pages/work";
 
@@ -49,6 +51,8 @@ export default function App() {
         <Route path="claims" element={<Guard perm="claims:read"><ClaimsPage /></Guard>} />
         <Route path="claims/:id" element={<Guard perm="claims:read"><ClaimDetailPage /></Guard>} />
         <Route path="documents" element={<Guard perm="documents:read"><DocumentsPage /></Guard>} />
+        <Route path="assistant" element={<KnowledgeAssistantPage />} />
+        <Route path="knowledge-base" element={<Guard perm="knowledge:manage"><KnowledgeBasePage /></Guard>} />
         <Route path="users" element={<Guard perm="users:read"><UsersPage /></Guard>} />
         <Route path="audit" element={<Guard perm="audit:read"><AuditPage /></Guard>} />
         <Route path="reports" element={<Guard perm="reports:read"><ReportsPage /></Guard>} />

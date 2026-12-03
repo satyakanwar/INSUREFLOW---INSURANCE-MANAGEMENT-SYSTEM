@@ -10,8 +10,8 @@ InsureFlow is a health-insurance management system: customers compare plans, get
 staff underwrite, verify KYC/documents, manage products, payments, claims, users and audit. Plans, rates and data are synthetic.
 
 ## Architecture (see ARCHITECTURE.md, docs/adr/)
-Client Portal (:5173) and Admin Portal (:5174) -> API Gateway (:8000) -> 10 FastAPI services (:8001-8010), each with its own PostgreSQL
-database; RabbitMQ topic exchange `insureflow.events` with transactional outbox + idempotent consumers.
+Client Portal (:5173) and Admin Portal (:5174) -> API Gateway (:8000) -> 11 FastAPI services (:8001-8011), each with its own PostgreSQL
+database (assistant: ADR-015/016/017/018, RAG_IMPLEMENTATION.md); RabbitMQ topic exchange `insureflow.events` with transactional outbox + idempotent consumers.
 
 | Port | Service | Owns |
 |---|---|---|
@@ -22,9 +22,10 @@ database; RabbitMQ topic exchange `insureflow.events` with transactional outbox 
 | 8005 | policy | applications, underwriting, policies, terms, renewals, cancellations, KYC projection |
 | 8006 | payment | payments, refunds, idempotency, mock gateway, webhooks |
 | 8007 | claims | claims, info requests, decisions, settlement records |
-| 8008 | document | uploads, verification, policy PDFs, signed downloads |
+| 8008 | document | uploads, verification, policy PDFs, signed downloads; storage local or private Azure Blob containers (`STORAGE_PROVIDER`, ADR-018) |
 | 8009 | notification | in-app notifications, email/SMS delivery log, recipient directory |
 | 8010 | audit | append-only audit records |
+| 8011 | assistant | the RAG service: help widget (help articles + public plans, stores nothing); knowledge base (uploaded PDF/DOCX, chunks, search index) and owner-only chat; LLM via `assistant_service/llm` (Microsoft Foundry gpt-oss-20b, ADR-018) |
 
 ## Folder structure
 `backend/<name>-service/<name>_service/` (config, db, models, schemas, domain, service, routes, handlers, main) · `backend/api-gateway/` ·
@@ -58,3 +59,6 @@ React 19, TypeScript, Vite, Tailwind 4, React Router 7, TanStack Query, React Ho
 - Explain any command that changes the user's machine; give exact PowerShell.
 - Destructive operations (drop/reset DB, downgrade, delete volumes, production deploy) need explicit user approval - hooks block them.
 - Use the agents in .claude/agents and skills in .claude/skills for specialised work.
+- AI / storage (ADR-018): call models only through `assistant_service/llm` (`ChatModel`, `Embedder`); never use a Foundry,
+  OpenAI or Azure key in frontend code, logs or Git. Store files only through `insureflow_common.storage`; containers stay
+  private and files are served through authorised endpoints. Do not claim Azure works unless the live tests/probe ran.

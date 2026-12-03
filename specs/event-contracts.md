@@ -64,6 +64,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 | DocumentVerified | `document.document.verified.v1` | document-service | audit-service | (not emitted in e2e run) |
 | DocumentRejected | `document.document.rejected.v1` | document-service | audit-service, notification-service | (not emitted in e2e run) |
 | PolicyDocumentGenerated | `document.policy_document.generated.v1` | document-service | audit-service, notification-service | `document_id`, `customer_id`, `category`, `related_entity_type`, `related_entity_id`, `policy_id`, `policy_no` |
+| KnowledgeDocumentUploaded | `assistant.knowledge_document.uploaded.v1` | assistant-service | audit-service | (not emitted in e2e run) |
+| KnowledgeDocumentUpdated | `assistant.knowledge_document.updated.v1` | assistant-service | audit-service | (not emitted in e2e run) |
+| KnowledgeDocumentIndexed | `assistant.knowledge_document.indexed.v1` | assistant-service | audit-service | (not emitted in e2e run) |
+| KnowledgeDocumentIndexingFailed | `assistant.knowledge_document.indexing_failed.v1` | assistant-service | audit-service | (not emitted in e2e run) |
+| KnowledgeDocumentDeleted | `assistant.knowledge_document.deleted.v1` | assistant-service | audit-service | (not emitted in e2e run) |
 
 ## Example payloads (captured from the end-to-end test run, synthetic data)
 
@@ -71,9 +76,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "application_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
+  "application_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
   "application_no": "APP-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "message": "Please share Rohan's smoking history details"
 }
 ```
@@ -83,11 +88,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "application_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
+  "application_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
   "application_no": "APP-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "premium_total": "9325.84",
-  "approval_expires_at": "2026-12-16T10:29:49.938439Z"
+  "approval_expires_at": "2026-12-17T16:07:18.099046Z"
 }
 ```
 </details>
@@ -96,9 +101,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "application_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
-  "underwriter_id": "b4a2a7e2-0ca9-4466-ac89-b0a93c1534a3"
+  "application_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
+  "underwriter_id": "9e13a755-8a27-462d-bc49-ca69d2718b72"
 }
 ```
 </details>
@@ -107,9 +112,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "application_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
-  "underwriter_id": "b4a2a7e2-0ca9-4466-ac89-b0a93c1534a3"
+  "application_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
+  "underwriter_id": "9e13a755-8a27-462d-bc49-ca69d2718b72"
 }
 ```
 </details>
@@ -118,9 +123,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "application_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
+  "application_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
   "application_no": "APP-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "plan_name": "FamilyShield Floater",
   "premium_total": "9325.84"
 }
@@ -131,11 +136,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "claim_id": "81a44319-703e-4523-80df-22d99749fe0d",
+  "claim_id": "7c67ab68-efce-4b3d-bc0d-6cb7cc4d457f",
   "claim_no": "CLM-2026-000001",
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "status": "APPROVED",
   "approved_amount": "80000.00"
 }
@@ -146,13 +151,13 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "claim_id": "81a44319-703e-4523-80df-22d99749fe0d",
+  "claim_id": "7c67ab68-efce-4b3d-bc0d-6cb7cc4d457f",
   "claim_no": "CLM-2026-000001",
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "status": "UNDER_REVIEW",
-  "officer_id": "9321200e-eb0f-482c-bc4f-0cda8ec2f1cf"
+  "officer_id": "579e3bed-aa76-4f4a-8cf8-16d2be81528c"
 }
 ```
 </details>
@@ -161,11 +166,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "claim_id": "81a44319-703e-4523-80df-22d99749fe0d",
+  "claim_id": "7c67ab68-efce-4b3d-bc0d-6cb7cc4d457f",
   "claim_no": "CLM-2026-000001",
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "status": "SETTLED",
   "settled_amount": "80000.00",
   "reference_no": "UTR2026120100042"
@@ -177,11 +182,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "claim_id": "81a44319-703e-4523-80df-22d99749fe0d",
+  "claim_id": "7c67ab68-efce-4b3d-bc0d-6cb7cc4d457f",
   "claim_no": "CLM-2026-000001",
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "status": "SETTLEMENT_PENDING",
   "approved_amount": "80000.00"
 }
@@ -192,11 +197,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "claim_id": "81a44319-703e-4523-80df-22d99749fe0d",
+  "claim_id": "7c67ab68-efce-4b3d-bc0d-6cb7cc4d457f",
   "claim_no": "CLM-2026-000001",
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "status": "SUBMITTED",
   "claimed_amount": "85000.00",
   "member_name": "Aarav Sharma"
@@ -208,7 +213,7 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "full_name": "Priya Sharma",
   "phone": "+919812345678",
   "email": "priya.e2e@example.com"
@@ -220,7 +225,7 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "user_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "user_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "email": "priya.e2e@example.com",
   "full_name": "Priya Sharma",
   "phone": "+919812345678"
@@ -232,8 +237,8 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "document_id": "8e1ea7e1-803e-4f03-9fb0-427986e31ad0",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "document_id": "0d0970e7-37f9-4532-90ef-7e84923fa9a1",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "category": "KYC",
   "related_entity_type": null,
   "related_entity_id": null
@@ -245,10 +250,10 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "user_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "user_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "email": "priya.e2e@example.com",
   "full_name": "Priya Sharma",
-  "verification_url": "http://localhost:5173/verify-email?token=e94U-WLYAzEz9YRl3EB-DTDPviUksbMQrOxj1X2ctIuMmuyNWmwmb32AbL3TREdr"
+  "verification_url": "http://localhost:5173/verify-email?token=IDKxf0Jz5ttX0lnOQxpmGOBki3IyYOpebQ7-3UlUYHkgEUndm-BFyFW52zOmVxPF"
 }
 ```
 </details>
@@ -257,9 +262,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "document_ids": [
-    "8e1ea7e1-803e-4f03-9fb0-427986e31ad0"
+    "0d0970e7-37f9-4532-90ef-7e84923fa9a1"
   ],
   "id_type": "PAN"
 }
@@ -270,7 +275,7 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "reason": null
 }
 ```
@@ -280,11 +285,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "payment_id": "cd0d7615-df40-4f6a-aba1-aa2eaa491a30",
+  "payment_id": "979bee03-eee6-440e-9e41-db8da21eb4cd",
   "payment_no": "PAY-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "purpose": "NEW_POLICY",
-  "reference_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
+  "reference_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
   "amount": "9325.84"
 }
 ```
@@ -294,11 +299,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "payment_id": "cd0d7615-df40-4f6a-aba1-aa2eaa491a30",
+  "payment_id": "979bee03-eee6-440e-9e41-db8da21eb4cd",
   "payment_no": "PAY-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "purpose": "NEW_POLICY",
-  "reference_id": "c3978009-31a1-405c-aaaa-43e3a97222de",
+  "reference_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17",
   "amount": "9325.84",
   "description": "First premium for FamilyShield Floater (APP-2026-000001)"
 }
@@ -309,33 +314,33 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "plan_name": "FamilyShield Floater",
   "plan_type": "FAMILY_FLOATER",
   "sum_insured": 1000000,
-  "start_date": "2026-12-01",
-  "end_date": "2027-11-30",
+  "start_date": "2026-12-02",
+  "end_date": "2027-12-01",
   "term_no": 1,
   "premium_total": "9325.84",
-  "payment_id": "cd0d7615-df40-4f6a-aba1-aa2eaa491a30",
+  "payment_id": "979bee03-eee6-440e-9e41-db8da21eb4cd",
   "proposer_name": "Priya Sharma",
   "members": [
     {
       "fullName": "Priya Sharma",
       "relationship": "SELF",
-      "dateOfBirth": "1990-11-21"
+      "dateOfBirth": "1990-11-22"
     },
     {
       "fullName": "Rohan Sharma",
       "relationship": "SPOUSE",
-      "dateOfBirth": "1988-11-21"
+      "dateOfBirth": "1988-11-22"
     },
     {
       "fullName": "Aarav Sharma",
       "relationship": "SON",
-      "dateOfBirth": "2018-11-21"
+      "dateOfBirth": "2018-11-22"
     }
   ],
   "nominee_name": "Rohan Sharma"
@@ -347,9 +352,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "reason": "KYC_NOT_VERIFIED"
 }
 ```
@@ -359,9 +364,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c"
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110"
 }
 ```
 </details>
@@ -370,13 +375,13 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "plan_name": "FamilyShield Floater",
   "refund_amount": "9325.84",
   "refund_basis": "Within 30-day free-look period",
-  "payment_id": "803e0e5d-e576-4f82-b345-8ace5fe7b903",
+  "payment_id": "904e71d8-b8e8-4aa3-bf0b-ad3e23a1f816",
   "reason": "Moving to employer group cover"
 }
 ```
@@ -386,9 +391,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "plan_name": "FamilyShield Floater",
   "plan_type": "FAMILY_FLOATER",
   "sum_insured": 1000000,
@@ -396,27 +401,27 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
   "end_date": null,
   "term_no": 1,
   "premium_total": "9325.84",
-  "payment_id": "cd0d7615-df40-4f6a-aba1-aa2eaa491a30",
+  "payment_id": "979bee03-eee6-440e-9e41-db8da21eb4cd",
   "proposer_name": "Priya Sharma",
   "members": [
     {
       "fullName": "Priya Sharma",
       "relationship": "SELF",
-      "dateOfBirth": "1990-11-21"
+      "dateOfBirth": "1990-11-22"
     },
     {
       "fullName": "Rohan Sharma",
       "relationship": "SPOUSE",
-      "dateOfBirth": "1988-11-21"
+      "dateOfBirth": "1988-11-22"
     },
     {
       "fullName": "Aarav Sharma",
       "relationship": "SON",
-      "dateOfBirth": "2018-11-21"
+      "dateOfBirth": "2018-11-22"
     }
   ],
   "nominee_name": "Rohan Sharma",
-  "application_id": "c3978009-31a1-405c-aaaa-43e3a97222de"
+  "application_id": "8bf32ca4-d666-458a-8c21-7a9647b90e17"
 }
 ```
 </details>
@@ -425,12 +430,12 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "document_id": "96d0dd6c-f8c9-4665-9e53-c4262dcc46ec",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "document_id": "6d0ff52d-2793-40a1-9cc1-2c97da423abe",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "category": "POLICY",
   "related_entity_type": "POLICY",
-  "related_entity_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "related_entity_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001"
 }
 ```
@@ -440,11 +445,11 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "plan_name": "FamilyShield Floater",
-  "end_date": "2026-12-11",
+  "end_date": "2026-12-12",
   "days_left": 10
 }
 ```
@@ -454,37 +459,37 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "policy_id": "a19284fc-3f53-42dc-8ee0-21ae7aae05d7",
+  "policy_id": "cd51c478-5e75-433d-b86a-6c9e6674fc6b",
   "policy_no": "POL-HEA-2026-000001",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "plan_name": "FamilyShield Floater",
   "plan_type": "FAMILY_FLOATER",
   "sum_insured": 1000000,
-  "start_date": "2026-12-01",
-  "end_date": "2027-12-11",
+  "start_date": "2026-12-02",
+  "end_date": "2027-12-12",
   "term_no": 2,
   "premium_total": "9325.84",
-  "payment_id": "803e0e5d-e576-4f82-b345-8ace5fe7b903",
+  "payment_id": "904e71d8-b8e8-4aa3-bf0b-ad3e23a1f816",
   "proposer_name": "Priya Sharma",
   "members": [
     {
       "fullName": "Priya Sharma",
       "relationship": "SELF",
-      "dateOfBirth": "1990-11-21"
+      "dateOfBirth": "1990-11-22"
     },
     {
       "fullName": "Rohan Sharma",
       "relationship": "SPOUSE",
-      "dateOfBirth": "1988-11-21"
+      "dateOfBirth": "1988-11-22"
     },
     {
       "fullName": "Aarav Sharma",
       "relationship": "SON",
-      "dateOfBirth": "2018-11-21"
+      "dateOfBirth": "2018-11-22"
     }
   ],
   "nominee_name": "Rohan Sharma",
-  "term_start": "2026-12-12"
+  "term_start": "2026-12-13"
 }
 ```
 </details>
@@ -493,9 +498,9 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "quote_id": "cc2d9d52-e242-48c7-8547-9779f8fdc8e8",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
-  "plan_id": "01d6040a-6584-4210-893e-a9aa68cf8f22",
+  "quote_id": "f7805686-bd97-4b44-b9c9-458e026d9bdc",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
+  "plan_id": "365a8edb-30a1-4691-b719-5c603ec491a7",
   "purpose": "NEW",
   "total_premium": "9325.84"
 }
@@ -506,7 +511,7 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "plan_id": "44e24121-1b6d-4a0d-9e57-218b726eaaa3",
+  "plan_id": "91268b5e-1d80-4884-94ef-a1a9bc684963",
   "version": 1
 }
 ```
@@ -516,13 +521,13 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "payment_id": "803e0e5d-e576-4f82-b345-8ace5fe7b903",
+  "payment_id": "904e71d8-b8e8-4aa3-bf0b-ad3e23a1f816",
   "payment_no": "PAY-2026-000002",
-  "customer_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "customer_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "purpose": "RENEWAL",
-  "reference_id": "a47a00e5-143c-41b1-8b21-c420eddd2a63",
+  "reference_id": "4869b190-66e0-44c8-aa77-083cd65b064c",
   "amount": "9325.84",
-  "refund_id": "9df1f85b-6b3b-4ae3-83e7-cbe0c5c69e50",
+  "refund_id": "3577dacb-cd88-45c7-a47e-c428f972041c",
   "refund_no": "RFD-2026-000001",
   "refund_amount": "9325.84",
   "source": "CANCELLATION"
@@ -534,7 +539,7 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "user_id": "ab97f9eb-512d-4680-9885-cd684aac76fe",
+  "user_id": "6cbd330d-8138-449d-9604-659a3282eb2e",
   "email": "root.e2e@insureflow.example",
   "full_name": "Staff Super_Admin",
   "phone": null,
@@ -549,7 +554,7 @@ Consumers are idempotent (`processed_events`), retry 3 times via TTL queues (10s
 
 ```json
 {
-  "user_id": "3cd35581-b985-4d22-9468-a7cd7a71127c",
+  "user_id": "14aa7af2-e715-4179-b752-15258c7f4110",
   "email": "priya.e2e@example.com",
   "portal": "client"
 }

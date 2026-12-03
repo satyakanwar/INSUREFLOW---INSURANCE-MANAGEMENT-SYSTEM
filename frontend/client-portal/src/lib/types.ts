@@ -102,3 +102,23 @@ export interface DocumentInfo {
   contentType: string; sizeBytes: number; status: string; rejectionReason: string | null; verifiedAt: string | null; createdAt: string;
 }
 export interface AppNotification { id: string; category: string; title: string; body: string; link: string | null; isRead: boolean; createdAt: string; readAt: string | null }
+
+// Knowledge-base RAG assistant (RAG_IMPLEMENTATION.md, "API contract"; /api/v1/assistant/*).
+export type KnowledgeDocumentType = "POLICY_WORDING" | "BROCHURE" | "CLAIM_GUIDE" | "FAQ" | "PROCEDURE" | "OTHER";
+export type KnowledgeAudience = "CUSTOMER" | "STAFF" | "ALL";
+export type KnowledgeDocumentStatus = "PENDING" | "PROCESSING" | "INDEXED" | "FAILED" | "DELETING";
+export interface ChatSource { documentId: string; documentName: string; documentType: KnowledgeDocumentType; planCode: string | null; page: number; version?: number; chunkId: string }
+export interface ChatRequest { message: string; conversationId?: string }
+export interface ChatResponse {
+  conversationId: string; messageId: string; answer: string; sources: ChatSource[]; grounded: boolean;
+  provider: "microsoft_foundry" | "azure_openai" | "anthropic" | "extractive" | "none"; disclaimer: string;
+}
+export interface ConversationSummary { id: string; title: string; messageCount: number; createdAt: string; updatedAt: string }
+export interface ConversationMessage { id: string; role: "user" | "assistant"; content: string; sources: ChatSource[]; grounded: boolean | null; createdAt: string }
+export interface ConversationDetail { id: string; title: string; createdAt: string; updatedAt: string; messages: ConversationMessage[] }
+export interface KnowledgeDocument {
+  id: string; title: string; filename: string; documentType: KnowledgeDocumentType; audience: KnowledgeAudience; planCode: string | null; version: number;
+  allowedRoles?: string[] | null; contentType?: string;
+  status: KnowledgeDocumentStatus; errorMessage: string | null; sizeBytes: number; sha256: string; pageCount: number | null; chunkCount: number | null;
+  embeddingModel: string | null; uploadedBy: string; createdAt: string; updatedAt: string; indexedAt: string | null;
+}

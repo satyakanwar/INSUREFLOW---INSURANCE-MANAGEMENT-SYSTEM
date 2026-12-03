@@ -111,9 +111,14 @@ flowchart LR
         DOC["Document :8008"]
         NOT["Notification :8009"]
         AUD["Audit :8010"]
+        AST["Assistant :8011<br/>(RAG: help widget + knowledge base)"]
     end
 
-    GW --> AUTH & CUS & PRD & QUO & POL & PAY & CLM & DOC & NOT & AUD
+    GW --> AUTH & CUS & PRD & QUO & POL & PAY & CLM & DOC & NOT & AUD & AST
+    AST -->|"public plan catalogue"| PRD
+    AST -->|"PDFs (private)"| BLOB[("Azure Blob Storage")]
+    AST -->|"hybrid search"| SRCH[("Azure AI Search")]
+    AST -->|"chat + embeddings"| AOAI(["Azure OpenAI / Foundry"])
 
     QUO -->|"plans, rating rules"| PRD
     POL -->|"quote snapshot"| QUO
@@ -125,10 +130,10 @@ flowchart LR
     DOC -->|"ownership check"| CLM
 
     MQ{{"RabbitMQ<br/>insureflow.events"}}
-    AUTH & CUS & POL & PAY & CLM & DOC -.->|"outbox relay"| MQ
+    AUTH & CUS & POL & PAY & CLM & DOC & AST -.->|"outbox relay"| MQ
     MQ -.-> CUS & POL & PAY & DOC & NOT & AUD
 
-    PG[("PostgreSQL<br/>10 databases")]
+    PG[("PostgreSQL<br/>11 databases")]
     SVC --- PG
 ```
 
@@ -146,9 +151,10 @@ Solid arrows are synchronous HTTP calls; dotted arrows are asynchronous events.
 | **Policy** | 8005 | `policy_db` | `/applications`, `/applications/{id}/submit`, `/applications/{id}/respond`, `/applications/{id}/assign`, `/applications/{id}/decision`, `/policies`, `/policies/{id}`, `/policies/{id}/eligibility`, `/policies/{id}/renew`, `/policies/{id}/cancellation`, `/policies/{id}/payable` | ApplicationSubmitted, ApplicationApproved, ApplicationRejected, AdditionalInformationRequested, PolicyCreated, PolicyActivated, PolicyActivationBlocked, PolicyRenewalDue, PolicyRenewed, PolicyCancelled, PolicyCreationFailed | PaymentSucceeded, PaymentFailed, KycVerified, DocumentUploaded |
 | **Payment** | 8006 | `payment_db` | `/payments` (Idempotency-Key header), `/payments/{id}`, `/payments/{id}/verify`, `/payments/webhooks/{provider}`, `/refunds`, `/payments/{id}/receipt` | PaymentInitiated, PaymentSucceeded, PaymentFailed, RefundProcessed | PolicyCancelled, PolicyCreationFailed |
 | **Claims** | 8007 | `claims_db` | `/claims`, `/claims/{id}`, `/claims/{id}/assign`, `/claims/{id}/request-info`, `/claims/{id}/respond`, `/claims/{id}/decision`, `/claims/{id}/settlement` | ClaimSubmitted, ClaimInfoRequested, ClaimApproved, ClaimRejected, ClaimSettled | DocumentUploaded, PolicyCancelled |
-| **Document** | 8008 | `document_db` | `/documents` (upload), `/documents/{id}`, `/documents/{id}/download-link`, `/documents/{id}/verify`, `/documents/{id}/reject` | DocumentUploaded, DocumentVerified, DocumentRejected, PolicyDocumentGenerated | PolicyActivated, PolicyRenewed |
+| **Document** | 8008 | `document_db` | `/documents` (upload; duplicate check BR-D-04), `/documents/{id}`, `/documents/{id}/download-link`, `/documents/{id}/verify`, `/documents/{id}/reject`. Files via `insureflow_common.storage`: local folder or private Azure Blob containers per category (customer / claim / generated policy), managed identity (BR-D-05, ADR-018) | DocumentUploaded, DocumentVerified, DocumentRejected, PolicyDocumentGenerated | PolicyActivated, PolicyRenewed |
 | **Notification** | 8009 | `notification_db` | `/notifications/me`, `/notifications/{id}/read`, `/notifications/me/read-all`, `/notification-templates` (staff) | – | almost all events |
 | **Audit** | 8010 | `audit_db` | `/audit-records` (search, staff), `/audit-records/export`, `POST /internal/audit-records` (service token only) | – | all events |
+| **Assistant** | 8011 | `assistant_db` | `POST /assistant/ask` (public, own rate limit): help widget, RAG over help articles + public `/plans` (ADR-015, ADR-016) · `POST /assistant/chat`, `/assistant/conversations` (signed-in users): RAG over uploaded PDF/DOCX with document/page/version citations and saved conversations (Client Portal *AI Assistant*, Admin Portal *AI Knowledge Assistant*) · `/assistant/documents` (`knowledge:manage`): upload, metadata, allowed staff roles, replace file, re-index, re-index all, delete. Background ingestion worker (database work queue); Azure Blob + Azure AI Search + Microsoft Foundry (gpt-oss-20b for answers, a separate embedding deployment) through the `llm` provider layer, or local fallbacks (ADR-017, ADR-018, RAG_IMPLEMENTATION.md) | KnowledgeDocumentUploaded, KnowledgeDocumentUpdated, KnowledgeDocumentIndexed, KnowledgeDocumentIndexingFailed, KnowledgeDocumentDeleted | – |
 
 Every service also exposes `/health/live`, `/health/ready` (checks DB and broker) and `/internal/stats` (service token only).
 
@@ -910,6 +916,8 @@ Each decision gets its own file in `docs/adr/`.
 | 010 | Gateway dashboard aggregation via `/internal/stats` | Avoids an extra reporting service for now |
 | 011 | Line-of-business strategy + JSONB risk details | Life/Vehicle without new services |
 | 012 | Storage/payment/notification adapters chosen by config | Same code local, Docker and Azure |
+| 015-017 | Assistant service: help widget, Azure OpenAI/Blob, knowledge-base RAG with Azure AI Search | See the ADR files |
+| 018 | Microsoft Foundry LLM layer (gpt-oss-20b, any endpoint shape) + shared Blob storage adapters | Model/provider is configuration; one private storage implementation |
 
 ## 17. Risks and open items
 
@@ -940,6 +948,35 @@ Each decision gets its own file in `docs/adr/`.
 | Extra events | - | EmailVerificationRequested, PasswordChanged, UserLoggedIn/LoginFailed, UserRolesChanged, CustomerProfileUpdated, RatingTablePublished, ApplicationAssigned/InfoProvided/Withdrawn, PolicyCancellationRequested/Rejected, PolicyExpired, ClaimAssigned/InfoProvided/SettlementInitiated, DocumentRejected | Full audit trail and notifications |
 | Settlement | Recorded | Two steps: initiate (SETTLEMENT_PENDING) then complete with reference; no money moves | Matches the spec's claim statuses |
 | Renewal grace | - | Renewal allowed up to 30 days after expiry; new term starts today if renewed late | Practical continuity |
+| AI and file storage (ADR-018) | - | `assistant_service/llm`: `ChatModel`/`Embedder` interfaces, Foundry adapters over httpx for every Foundry endpoint shape; `insureflow_common.storage` shared by document and assistant services; per-category private containers | Provider can change without touching retrieval; one storage implementation |
 | Tests | - | Real PostgreSQL per service; in-memory broker implementing the same topic semantics; in-process E2E through the gateway | Fast, deterministic, no Docker needed |
 
 Generated references (always current): API_DOCUMENTATION.md, specs/api-contracts.md, specs/database-design.md, specs/event-contracts.md.
+
+### RAG with Microsoft Foundry and Azure Blob Storage (ADR-018)
+
+```mermaid
+flowchart LR
+    CP[Client Portal<br/>AI Assistant] --> GW[API Gateway :8000]
+    AP[Admin Portal<br/>AI Knowledge Assistant / Knowledge Base] --> GW
+    GW --> AS[assistant-service :8011<br/>RAG service]
+    GW --> DS[document-service :8008]
+    AS -->|chunks, documents, conversations, work queue| ADB[(assistant_db)]
+    AS -->|originals| RAG[(Blob: rag-knowledge-base)]
+    AS -->|hybrid search| SRCH[(Azure AI Search)]
+    AS -->|llm.Embedder| EMB[Foundry embedding deployment]
+    AS -->|llm.ChatModel| LLM[Foundry gpt-oss-20b]
+    DS --> DDB[(document_db)]
+    DS --> CUST[(Blob: customer-documents)]
+    DS --> CLM[(Blob: claim-documents)]
+    DS --> POL[(Blob: generated-policy-documents)]
+```
+
+- Query: authenticate (token) -> audiences + staff roles -> embed question -> hybrid search -> re-check every hit in
+  `assistant_db` (audience, live revision, allowed roles) -> gpt-oss-20b with fenced excerpts -> keep only valid `[S#]`
+  citations (else quote the best excerpt) -> answer with document name, page and version.
+- Ingestion: upload -> validate (PDF/DOCX by content, size, duplicate) -> private blob -> row + outbox event -> worker
+  (database queue) -> extract (pypdf / DOCX / optional OCR) -> chunk per page -> embed -> index -> INDEXED.
+- Customer KYC, medical and claim files stay in document-service; they are never embedded or indexed. assistant-service
+  reads no other service's database.
+

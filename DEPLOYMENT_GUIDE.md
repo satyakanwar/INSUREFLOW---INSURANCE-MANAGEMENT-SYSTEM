@@ -24,7 +24,15 @@ Only the `web` container (Nginx) publishes a port. PostgreSQL, RabbitMQ and the 
 1. **VM:** Ubuntu Server 24.04 LTS, Standard_D4s_v5 (4 vCPU / 16 GB), 64 GB+ Premium SSD, system-assigned **managed identity** on.
 2. **Network security group:** allow 80 and 443 from the Internet; allow 22 **only from your IP**. Deny everything else (no 5432, 5672, 15672 or 8000-8010).
 3. **DNS:** A records for `app.<domain>` and `admin.<domain>` pointing at the VM's public IP.
-4. **Storage account** (private, no public blob access). Create a `documents` container and a `backups` container. Grant the VM's identity **Storage Blob Data Contributor** on the account.
+4. **Storage account** (private, no public blob access). Create the private containers `customer-documents`, `claim-documents`, `generated-policy-documents`, `rag-knowledge-base` and `backups` (document-service also creates its containers at start-up when its identity may). Grant the VM's identity **Storage Blob Data Contributor** on the account:
+   ```bash
+   az storage account create -n <account> -g <rg> -l <region> --sku Standard_LRS --allow-blob-public-access false --min-tls-version TLS1_2
+   for c in customer-documents claim-documents generated-policy-documents rag-knowledge-base backups; do
+     az storage container create --account-name <account> -n $c --auth-mode login --public-access off
+   done
+   az role assignment create --assignee <vm-principal-id> --role "Storage Blob Data Contributor" \
+     --scope $(az storage account show -n <account> -g <rg> --query id -o tsv)
+   ```
 5. On the VM:
    ```bash
    sudo apt update && sudo apt -y upgrade
@@ -38,11 +46,15 @@ Only the `web` container (Nginx) publishes a port. PostgreSQL, RabbitMQ and the 
    - `APP_ENV=prod`
    - `CLIENT_HOST=app.<domain>`, `ADMIN_HOST=admin.<domain>`
    - `PUBLIC_BASE_URL=https://app.<domain>`, `ADMIN_BASE_URL=https://admin.<domain>`
-   - `AZURE_STORAGE_ACCOUNT_URL=https://<account>.blob.core.windows.net`
+   - `AZURE_STORAGE_ACCOUNT_URL=https://<account>.blob.core.windows.net` (no connection string in production: managed identity)
+   - Microsoft Foundry (ADR-018): `FOUNDRY_ENDPOINT` (gpt-oss-20b Target URI), `FOUNDRY_MODEL_DEPLOYMENT=gpt-oss-20b`,
+     `FOUNDRY_EMBEDDING_DEPLOYMENT`, `EMBEDDING_DIMENSIONS`, and either `FOUNDRY_API_KEY` or (keyless) the role
+     **Cognitive Services OpenAI User** for the VM's identity on the Foundry resource. Then `SEARCH_BACKEND=azure_search`,
+     `AZURE_SEARCH_ENDPOINT`, `AZURE_SEARCH_INDEX_NAME`. Steps: [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md) section 5a.
 
    Then `chmod 600 .env`. Never commit this file. Optionally move secrets to Azure Key Vault.
 8. **TLS:** `sudo certbot certonly --standalone -d app.<domain> -d admin.<domain>` (run it before Nginx starts, or use the webroot method). Renewal: `sudo systemctl enable --now certbot.timer` plus a deploy hook that runs `docker compose restart web`.
-9. **Document storage:** add `azure-storage-blob` and `azure-identity` to `backend/document-service/requirements.txt` (Azure storage only).
+9. **Document storage:** `docker-compose.prod.yml` sets `STORAGE_PROVIDER=azure_blob` for document-service (`azure-storage-blob` and `azure-identity` are in its requirements). Files uploaded earlier to a single `documents` container stay readable (`AZURE_STORAGE_CONTAINER=documents`).
 
 ## 3. Deploy
 
@@ -60,6 +72,15 @@ curl -fsS https://app.<domain>/health
 - cookies are Secure;
 - staff MFA and customer email verification are required;
 - services refuse to start with placeholder secrets.
+
+**AI assistant knowledge base (ADR-017):** production stores uploaded PDFs in a private Azure Blob container
+(`KNOWLEDGE_STORAGE=azure_blob` is forced by `docker-compose.prod.yml`). Before upgrading an existing VM, create
+`assistant_db` once (the Postgres init script only runs on a new volume) and set the Azure OpenAI, Azure AI Search and
+storage variables in `.env`. Resource creation, roles and the exact commands are in [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md)
+sections 5, 5a and 8. After the first start, check the model endpoints from inside the container:
+`docker compose exec assistant-service python -m assistant_service.llm.probe`. Run the database migrations for
+`assistant_db` (0002: allowed roles, content type) and `document_db` (0002: storage container, duplicate index); the
+`migrate` container does this on every deploy.
 
 **Better practice:** build images in CI, push them to a registry (GHCR or ACR) tagged with the git SHA, set `REGISTRY` and `TAG` in `.env`, and run `docker compose pull && docker compose up -d` without `--build`.
 

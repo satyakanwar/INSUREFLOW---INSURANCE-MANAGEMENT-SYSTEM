@@ -14,5 +14,9 @@
 - ADR-012: Adapters selected by configuration
 - ADR-013: Audit through the outbox instead of synchronous calls
 - ADR-014: Contact details allowed in identity events only
+- ADR-015: Stateless RAG help assistant service
+- ADR-016: Azure OpenAI and Azure Blob Storage for the help assistant
+- ADR-017: Knowledge-base RAG over uploaded PDFs, with Azure AI Search and saved conversations (partly supersedes ADR-015)
+- ADR-018: Microsoft Foundry LLM layer (gpt-oss-20b) and shared Azure Blob Storage adapters
 
 Add new decisions as `NNN-title.md` (context, decision, consequences). Never rewrite an accepted ADR; supersede it.

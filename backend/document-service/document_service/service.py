@@ -2,10 +2,12 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 import time
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,7 +23,9 @@ from insureflow_common.security import Principal, ensure_owner_or_perm
 from .db import OutboxEvent
 from .models import Document
 from .pdf import policy_schedule_pdf
-from .storage import Storage
+from .storage import Storage, StorageError, StorageNotFoundError
+
+log = logging.getLogger("document.service")
 
 PRODUCER = "document-service"
 MAGIC = {"application/pdf": [b"%PDF-"], "image/png": [b"\x89PNG\r\n\x1a\n"], "image/jpeg": [b"\xff\xd8\xff"]}
@@ -41,9 +45,56 @@ def safe_name(name: str) -> str:
     return base or "file"
 
 
+def _default_container(category: str) -> str:
+    return {"CLAIM": "claim-documents", "POLICY": "generated-policy-documents"}.get(category, "customer-documents")
+
+
 class DocumentService:
-    def __init__(self, session: Session, storage: Storage, clients: dict[str, ServiceClient], signing_key: str, max_mb: int) -> None:
+    def __init__(
+        self,
+        session: Session,
+        storage: Storage,
+        clients: dict[str, ServiceClient],
+        signing_key: str,
+        max_mb: int,
+        *,
+        container_for: Callable[[str], str] = _default_container,
+        legacy_container: str = "documents",
+    ) -> None:
         self.s, self.storage, self.clients, self.key, self.max_bytes = session, storage, clients, signing_key, max_mb * 1024 * 1024
+        self.container_for = container_for
+        self.legacy_container = legacy_container
+
+    # ---- storage (business rules stay here; adapters only move bytes)
+    def _store(self, key: str, data: bytes, content_type: str, category: str) -> str:
+        container = self.container_for(category)
+        try:
+            # Blob metadata: no personal data, only what helps operators reconcile files with rows.
+            self.storage.put(key, data, content_type, container=container, metadata={"category": category})
+        except StorageError as exc:
+            raise AppError(
+                "File storage is temporarily unavailable. Please try again.", code="DEPENDENCY_UNAVAILABLE", status_code=503
+            ) from exc
+        return container
+
+    def discard(self, d: Document) -> None:
+        """Compensation when the database transaction fails after the file was stored: never leave an orphaned blob."""
+        try:
+            self.storage.delete(d.storage_key, container=d.storage_container or self.legacy_container)
+        except Exception as exc:  # noqa: BLE001 - best effort; logged
+            log.warning("could not remove orphaned file (%s)", type(exc).__name__)
+
+    def _duplicate(self, owner: uuid.UUID, sha256: str, category: str, entity_id: uuid.UUID | None) -> Document | None:
+        """BR-D-04: the same file for the same purpose while an earlier copy is pending or verified."""
+        return self.s.scalar(
+            select(Document).where(
+                Document.owner_customer_id == owner,
+                Document.sha256 == sha256,
+                Document.category == category,
+                Document.related_entity_id.is_(None) if entity_id is None else Document.related_entity_id == entity_id,
+                Document.status.in_(("PENDING", "VERIFIED")),
+            )
+        )
 
     def _event(self, et: str, d: Document, actor: Principal | None, causation: EventEnvelope | None = None, **extra: Any) -> None:
         record_event(
@@ -105,8 +156,17 @@ class DocumentService:
         if declared_type and declared_type.split(";")[0].strip() not in (actual, "application/octet-stream"):
             raise AppError("File content does not match its declared type", code="FILE_TYPE_MISMATCH", status_code=415)
         self._check_related(actor, entity_type, entity_id)
+        sha256 = hashlib.sha256(data).hexdigest()
+        existing = self._duplicate(actor.user_id, sha256, category, entity_id)
+        if existing is not None:
+            raise AppError(
+                "This file has already been uploaded for this purpose",
+                code="DUPLICATE_DOCUMENT",
+                status_code=409,
+                details={"documentId": str(existing.id), "status": existing.status},
+            )
         key = f"{actor.user_id}/{utcnow():%Y/%m}/{secrets.token_hex(16)}{EXT[actual]}"
-        self.storage.put(key, data, actual)
+        container = self._store(key, data, actual, category)
         d = Document(
             owner_customer_id=actor.user_id,
             category=category,
@@ -115,8 +175,9 @@ class DocumentService:
             original_filename=safe_name(filename),
             content_type=actual,
             size_bytes=len(data),
-            sha256=hashlib.sha256(data).hexdigest(),
+            sha256=sha256,
             storage_key=key,
+            storage_container=container,
             status="PENDING",
             uploaded_by=str(actor.sub),
         )
@@ -146,7 +207,14 @@ class DocumentService:
         return d
 
     def content(self, d: Document) -> bytes:
-        return self.storage.get(d.storage_key)
+        try:
+            return self.storage.get(d.storage_key, container=d.storage_container or self.legacy_container)
+        except StorageNotFoundError as exc:
+            raise AppError("Stored file is missing", code="FILE_MISSING", status_code=410) from exc
+        except StorageError as exc:
+            raise AppError(
+                "File storage is temporarily unavailable. Please try again.", code="DEPENDENCY_UNAVAILABLE", status_code=503
+            ) from exc
 
     # ---- signed short-lived download links (no bearer token needed by the browser)
     def _sign(self, payload: str) -> str:
@@ -205,7 +273,7 @@ class DocumentService:
             return None
         data = policy_schedule_pdf(p)
         key = f"{p['customer_id']}/policies/{secrets.token_hex(16)}.pdf"
-        self.storage.put(key, data, "application/pdf")
+        container = self._store(key, data, "application/pdf", "POLICY")
         d = Document(
             owner_customer_id=uuid.UUID(p["customer_id"]),
             category="POLICY",
@@ -216,6 +284,7 @@ class DocumentService:
             size_bytes=len(data),
             sha256=hashlib.sha256(data).hexdigest(),
             storage_key=key,
+            storage_container=container,
             status="GENERATED",
             uploaded_by="system",
         )

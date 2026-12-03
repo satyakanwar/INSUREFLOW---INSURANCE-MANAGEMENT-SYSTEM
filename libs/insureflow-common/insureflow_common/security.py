@@ -50,6 +50,7 @@ _ADMIN_PERMS = {
     "reports:read",
     "users:read",
     "notifications:read",
+    "knowledge:manage",  # assistant knowledge base: upload, edit, re-index and delete documents (BR-KB-01)
 }
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {

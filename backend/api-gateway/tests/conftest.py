@@ -52,7 +52,9 @@ def upstreams() -> Upstreams:
 
 @pytest.fixture
 def client(tokens: TokenFactory, upstreams: Upstreams) -> Iterator[TestClient]:
-    settings = Settings(_env_file=None, auth_rate_limit_per_minute=3, rate_limit_per_minute=1000, cors_origins="")  # type: ignore[call-arg]
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, auth_rate_limit_per_minute=3, assistant_rate_limit_per_minute=2, rate_limit_per_minute=1000, cors_origins=""
+    )
     app = create_application(
         settings,
         verifier=tokens.verifier(),

@@ -37,6 +37,7 @@ services:
       DOCUMENT_DB_PASSWORD: ${DOCUMENT_DB_PASSWORD:?}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
       AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?}
+      ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
@@ -70,7 +71,8 @@ services:
       DOCUMENT_DATABASE_URL: postgresql+psycopg://document_svc:${DOCUMENT_DB_PASSWORD:?}@postgres:5432/document_db
       NOTIFICATION_DATABASE_URL: postgresql+psycopg://notification_svc:${NOTIFICATION_DB_PASSWORD:?}@postgres:5432/notification_db
       AUDIT_DATABASE_URL: postgresql+psycopg://audit_svc:${AUDIT_DB_PASSWORD:?}@postgres:5432/audit_db
-    entrypoint: ["sh", "-c", "for s in auth customer product quotation policy payment claims document notification audit; do U=$$(printenv $$(echo $$s | tr a-z A-Z)_DATABASE_URL); (cd backend/$$s-service && python -m alembic -x url=$$U upgrade head) || exit 1; done"]
+      ASSISTANT_DATABASE_URL: postgresql+psycopg://assistant_svc:${ASSISTANT_DB_PASSWORD:?}@postgres:5432/assistant_db
+    entrypoint: ["sh", "-c", "for s in auth customer product quotation policy payment claims document notification audit assistant; do U=$$(printenv $$(echo $$s | tr a-z A-Z)_DATABASE_URL); (cd backend/$$s-service && python -m alembic -x url=$$U upgrade head) || exit 1; done"]
 
   auth-service:
     <<: *service
@@ -201,9 +203,12 @@ services:
       SERVICE_CLIENT_SECRET: ${DOCUMENT_CLIENT_SECRET:?}
       POLICY_SERVICE_URL: "http://policy-service:8000"
       CLAIMS_SERVICE_URL: "http://claims-service:8000"
-      STORAGE_BACKEND: "${STORAGE_BACKEND:-local}"
+      STORAGE_PROVIDER: "${STORAGE_PROVIDER:-${STORAGE_BACKEND:-local}}"
       LOCAL_STORAGE_DIR: "/app/var/storage"
       AZURE_STORAGE_ACCOUNT_URL: "${AZURE_STORAGE_ACCOUNT_URL:-}"
+      AZURE_STORAGE_CONTAINER_CUSTOMER: "${AZURE_STORAGE_CONTAINER_CUSTOMER:-customer-documents}"
+      AZURE_STORAGE_CONTAINER_CLAIMS: "${AZURE_STORAGE_CONTAINER_CLAIMS:-claim-documents}"
+      AZURE_STORAGE_CONTAINER_POLICIES: "${AZURE_STORAGE_CONTAINER_POLICIES:-generated-policy-documents}"
       DOWNLOAD_SIGNING_KEY: "${DOWNLOAD_SIGNING_KEY:?}"
       PUBLIC_GATEWAY_URL: "${PUBLIC_BASE_URL:-http://localhost}"
     volumes: ["documents:/app/var/storage"]
@@ -238,6 +243,67 @@ services:
       SERVICE_CLIENT_ID: audit-service
       SERVICE_CLIENT_SECRET: ${AUDIT_CLIENT_SECRET:?}
 
+  assistant-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: infrastructure/docker/service.Dockerfile
+      args: { SERVICE: assistant-service, PACKAGE: assistant_service }
+    image: ${REGISTRY:-insureflow}/assistant-service:${TAG:-latest}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      product-service: { condition: service_started }
+    environment:
+      <<: *common-env
+      SERVICE_NAME: assistant-service
+      DATABASE_URL: postgresql+psycopg://assistant_svc:${ASSISTANT_DB_PASSWORD:?}@postgres:5432/assistant_db
+      PRODUCT_URL: http://product-service:8000
+      POLICY_URL: http://policy-service:8000
+      CLAIMS_URL: http://claims-service:8000
+      PAYMENT_URL: http://payment-service:8000
+      LLM_PROVIDER: ${LLM_PROVIDER:-${ASSISTANT_PROVIDER:-auto}}
+      # Microsoft Foundry (ADR-018): generation model (gpt-oss-20b) and a separate embedding deployment
+      FOUNDRY_ENDPOINT: ${FOUNDRY_ENDPOINT:-}
+      FOUNDRY_API_KEY: ${FOUNDRY_API_KEY:-}
+      FOUNDRY_MODEL_DEPLOYMENT: ${FOUNDRY_MODEL_DEPLOYMENT:-gpt-oss-20b}
+      FOUNDRY_API_VERSION: ${FOUNDRY_API_VERSION:-}
+      FOUNDRY_ENDPOINT_TYPE: ${FOUNDRY_ENDPOINT_TYPE:-auto}
+      FOUNDRY_API_STYLE: ${FOUNDRY_API_STYLE:-auto}
+      FOUNDRY_AUTH_TYPE: ${FOUNDRY_AUTH_TYPE:-auto}
+      FOUNDRY_REQUEST_MODEL: ${FOUNDRY_REQUEST_MODEL:-}
+      FOUNDRY_REASONING_EFFORT: ${FOUNDRY_REASONING_EFFORT:-low}
+      FOUNDRY_MAX_OUTPUT_TOKENS: ${FOUNDRY_MAX_OUTPUT_TOKENS:-2048}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-auto}
+      FOUNDRY_EMBEDDING_DEPLOYMENT: ${FOUNDRY_EMBEDDING_DEPLOYMENT:-}
+      FOUNDRY_EMBEDDING_ENDPOINT: ${FOUNDRY_EMBEDDING_ENDPOINT:-}
+      FOUNDRY_EMBEDDING_API_KEY: ${FOUNDRY_EMBEDDING_API_KEY:-}
+      FOUNDRY_EMBEDDING_API_VERSION: ${FOUNDRY_EMBEDDING_API_VERSION:-}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_CHAT_DEPLOYMENT: ${AZURE_OPENAI_CHAT_DEPLOYMENT:-${AZURE_OPENAI_DEPLOYMENT:-}}
+      AZURE_OPENAI_EMBEDDING_DEPLOYMENT: ${AZURE_OPENAI_EMBEDDING_DEPLOYMENT:-}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1536}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-10-21}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
+      KNOWLEDGE_SOURCE: ${KNOWLEDGE_SOURCE:-local}
+      AZURE_STORAGE_ACCOUNT_URL: ${AZURE_STORAGE_ACCOUNT_URL:-}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
+      KNOWLEDGE_CONTAINER: ${KNOWLEDGE_CONTAINER:-assistant-knowledge}
+      # Knowledge base (ADR-017): uploaded PDFs, search index, OCR
+      KNOWLEDGE_STORAGE: ${KNOWLEDGE_STORAGE:-local}
+      KNOWLEDGE_STORAGE_DIR: /app/var/storage/knowledge
+      AZURE_STORAGE_CONTAINER_RAG: ${AZURE_STORAGE_CONTAINER_RAG:-${KNOWLEDGE_DOCS_CONTAINER:-rag-knowledge-base}}
+      SEARCH_BACKEND: ${SEARCH_BACKEND:-local}
+      AZURE_SEARCH_ENDPOINT: ${AZURE_SEARCH_ENDPOINT:-}
+      AZURE_SEARCH_ADMIN_KEY: ${AZURE_SEARCH_ADMIN_KEY:-}
+      AZURE_SEARCH_INDEX_NAME: ${AZURE_SEARCH_INDEX_NAME:-insureflow-knowledge}
+      OCR_PROVIDER: ${OCR_PROVIDER:-none}
+      AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT: ${AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT:-}
+      AZURE_DOCUMENT_INTELLIGENCE_KEY: ${AZURE_DOCUMENT_INTELLIGENCE_KEY:-}
+    volumes: ["knowledge:/app/var/storage/knowledge"]
+
   api-gateway:
     <<: *service
     build:
@@ -261,6 +327,7 @@ services:
       DOCUMENT_URL: http://document-service:8000
       NOTIFICATION_URL: http://notification-service:8000
       AUDIT_URL: http://audit-service:8000
+      ASSISTANT_URL: http://assistant-service:8000
 
   web:
     build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile }
@@ -281,3 +348,4 @@ volumes:
   rabbitdata: {}
   documents: {}
   mail: {}
+  knowledge: {}

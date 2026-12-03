@@ -4,6 +4,7 @@ const ADMIN = [
   "customers:read", "customers:manage", "kyc:verify", "products:write", "applications:read", "applications:assign", "applications:decide",
   "policies:read", "policies:manage", "payments:read", "payments:refund", "claims:read", "claims:assign", "claims:decide", "claims:settle",
   "claims:approve_high", "documents:read", "documents:verify", "audit:read", "reports:read", "users:read", "notifications:read",
+  "knowledge:manage", // RAG knowledge base (RAG_IMPLEMENTATION.md): ADMIN and SUPER_ADMIN only
 ];
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
   UNDERWRITER: ["customers:read", "kyc:verify", "applications:read", "applications:decide", "policies:read", "documents:read", "documents:verify", "users:read"],

@@ -71,6 +71,12 @@ EVENT_CATALOG: dict[str, tuple[str, str, str]] = {
     "DocumentVerified": ("document.document.verified", "document", "document_id"),
     "DocumentRejected": ("document.document.rejected", "document", "document_id"),
     "PolicyDocumentGenerated": ("document.policy_document.generated", "document", "document_id"),
+    # assistant-service knowledge base (ADR-017). Payloads carry metadata only, never document text or chat content.
+    "KnowledgeDocumentUploaded": ("assistant.knowledge_document.uploaded", "knowledge_document", "document_id"),
+    "KnowledgeDocumentUpdated": ("assistant.knowledge_document.updated", "knowledge_document", "document_id"),
+    "KnowledgeDocumentIndexed": ("assistant.knowledge_document.indexed", "knowledge_document", "document_id"),
+    "KnowledgeDocumentIndexingFailed": ("assistant.knowledge_document.indexing_failed", "knowledge_document", "document_id"),
+    "KnowledgeDocumentDeleted": ("assistant.knowledge_document.deleted", "knowledge_document", "document_id"),
 }
 
 

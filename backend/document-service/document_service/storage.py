@@ -1,61 +1,41 @@
-"""Storage backends. Keys are random; files are never served from a public path."""
+"""Storage backends for documents (adapters in insureflow_common.storage, shared with assistant-service; ADR-018).
 
-from pathlib import Path
-from typing import Protocol
+Keys are random and never derived from file names. Files are never served from a public path: downloads go through the
+authorised API or a short-lived signed link that this service checks. Containers are private.
+"""
 
-from insureflow_common.errors import AppError
+import logging
 
+from insureflow_common.storage import AzureBlobStorage, LocalFileStorage, StorageError, StorageNotFoundError
+from insureflow_common.storage import ObjectStorage as Storage
 
-class Storage(Protocol):
-    def put(self, key: str, data: bytes, content_type: str) -> None: ...
+from .config import Settings
 
-    def get(self, key: str) -> bytes: ...
+log = logging.getLogger("document.storage")
 
-
-class LocalFileStorage:
-    def __init__(self, base_dir: str) -> None:
-        self.base = Path(base_dir).resolve()
-        self.base.mkdir(parents=True, exist_ok=True)
-
-    def _path(self, key: str) -> Path:
-        p = (self.base / key).resolve()
-        if self.base not in p.parents:
-            raise AppError("Invalid storage key", code="INVALID_KEY", status_code=400)
-        return p
-
-    def put(self, key: str, data: bytes, content_type: str) -> None:
-        p = self._path(key)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
-
-    def get(self, key: str) -> bytes:
-        p = self._path(key)
-        if not p.exists():
-            raise AppError("Stored file is missing", code="FILE_MISSING", status_code=410)
-        return p.read_bytes()
+__all__ = ["AzureBlobStorage", "LocalFileStorage", "Storage", "StorageError", "StorageNotFoundError", "build_storage"]
 
 
-class AzureBlobStorage:  # pragma: no cover - exercised in the Azure environment
-    """Uses the VM's managed identity (DefaultAzureCredential); the container must be private."""
-
-    def __init__(self, account_url: str, container: str) -> None:
-        try:
-            from azure.identity import DefaultAzureCredential
-            from azure.storage.blob import BlobServiceClient
-        except ImportError as exc:
-            raise RuntimeError("Install azure-storage-blob and azure-identity to use STORAGE_BACKEND=azure") from exc
-        self.container = BlobServiceClient(account_url, credential=DefaultAzureCredential()).get_container_client(container)
-
-    def put(self, key: str, data: bytes, content_type: str) -> None:
-        from azure.storage.blob import ContentSettings
-
-        self.container.upload_blob(key, data, overwrite=False, content_settings=ContentSettings(content_type=content_type))
-
-    def get(self, key: str) -> bytes:
-        return self.container.download_blob(key).readall()  # type: ignore[no-any-return]
-
-
-def build_storage(backend: str, local_dir: str, account_url: str, container: str) -> Storage:
-    if backend == "azure":
-        return AzureBlobStorage(account_url, container)
-    return LocalFileStorage(local_dir)
+def build_storage(settings: Settings) -> Storage:
+    settings.assert_storage_config()
+    if settings.storage_kind == "azure_blob":  # pragma: no cover - needs Azure
+        storage = AzureBlobStorage.connect(
+            account_url=settings.azure_storage_account_url,
+            connection_string=settings.azure_storage_connection_string.get_secret_value(),
+            default_container=settings.azure_storage_container_customer,
+            max_retries=settings.storage_max_retries,
+            timeout_seconds=settings.storage_timeout_seconds,
+            overwrite=False,  # keys are random; never replace an existing customer file
+        )
+        if settings.azure_storage_create_containers:
+            storage.ensure_containers(
+                [
+                    settings.azure_storage_container_customer,
+                    settings.azure_storage_container_claims,
+                    settings.azure_storage_container_policies,
+                ]
+            )
+        log.info("document storage: azure_blob (private containers)")
+        return storage
+    log.info("document storage: local folder")
+    return LocalFileStorage(settings.local_storage_dir)

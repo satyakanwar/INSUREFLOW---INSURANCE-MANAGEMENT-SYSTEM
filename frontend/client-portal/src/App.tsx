@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
+import { AssistantWidget } from "./components/assistant/AssistantWidget";
 import { Shell } from "./components/layout/Shell";
 import { Loading } from "./components/ui/ui";
 import { useAuth } from "./lib/auth";
 import { ApplicationDetailPage, ApplicationsPage, ApplyPage } from "./pages/applications";
+import { AssistantPage } from "./pages/assistant";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "./pages/auth";
 import { ClaimDetailPage, ClaimsPage, NewClaimPage } from "./pages/claims";
 import { DashboardPage } from "./pages/dashboard";
@@ -34,6 +36,7 @@ function NotFound() {
 
 export default function App() {
   return (
+    <>
     <Routes>
       <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
       <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
@@ -57,10 +60,13 @@ export default function App() {
         <Route path="claims" element={<ClaimsPage />} />
         <Route path="claims/new" element={<NewClaimPage />} />
         <Route path="claims/:id" element={<ClaimDetailPage />} />
+        <Route path="assistant" element={<AssistantPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
+    <AssistantWidget />
+    </>
   );
 }

@@ -162,6 +162,32 @@ cd frontend\admin-portal;  npm run dev      # http://localhost:5174
 
 The portals call `/api/...` on their own origin, and Vite proxies that to the gateway on port 8000. No CORS setup is needed in development.
 
+**AI assistant knowledge base.** assistant-service now has its own database (`assistant_db`, ADR-017). If you set up InsureFlow before
+this change, run once: `devtool.py setup-db` (asks for the postgres password), `devtool.py init-env --service assistant-service --force`
+(rewrites only the assistant `.env`; keep a copy of any Azure settings you added), then `devtool.py migrate --service assistant-service`.
+It runs without Azure (local files, keyword search, quoted answers); see [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md) to add Azure.
+
+**Microsoft Foundry and Azure Blob Storage (ADR-018).** Nothing changes for local development until you set them:
+- Apply the new migrations once: `.\.venv\Scripts\python scripts\devtool.py migrate` (assistant 0002, document 0002; both additive).
+- Install the new Python dependency (`defusedxml`, for Word files): `.\.venv\Scripts\pip install -r backend\assistant-service\requirements.txt`.
+- **Use your gpt-oss-20b deployment:** add to `backend\assistant-service\.env` (git-ignored) - not to `.env.example`:
+  ```
+  LLM_PROVIDER=microsoft_foundry
+  FOUNDRY_ENDPOINT=<Target URI from the Foundry deployment page>
+  FOUNDRY_API_KEY=<key>
+  FOUNDRY_MODEL_DEPLOYMENT=gpt-oss-20b
+  FOUNDRY_EMBEDDING_DEPLOYMENT=text-embedding-3-large     # needed only with SEARCH_BACKEND=azure_search
+  ```
+  Then check it: `cd backend\assistant-service; ..\..\.venv\Scripts\python -m assistant_service.llm.probe`, and restart the service.
+- **Switch document storage to Azure Blob:** in `backend\document-service\.env` set `STORAGE_PROVIDER=azure_blob` and either
+  `AZURE_STORAGE_ACCOUNT_URL=https://<account>.blob.core.windows.net` (after `az login`, with the role *Storage Blob Data
+  Contributor*) or, for a quick local test only, `AZURE_STORAGE_CONNECTION_STRING=...`. For the knowledge base set
+  `KNOWLEDGE_STORAGE=azure_blob` in `backend\assistant-service\.env`. Switch back with `STORAGE_PROVIDER=local` /
+  `KNOWLEDGE_STORAGE=local`. Files already stored locally are not copied to Azure automatically.
+- **Try it:** Admin Portal > *AI Knowledge Base*: upload a PDF or .docx (audience *Staff only*, tick *Underwriter*); when it
+  shows *Indexed*, sign in as the underwriter and open *AI Knowledge Assistant*: the answer cites document, page and version.
+  The admin (not ticked) gets "I could not find sufficient information..."; customers never see STAFF documents.
+
 ## 6. Try the complete business flow
 
 1. **Client Portal:** register, then go to *Profile & KYC*. Fill in the profile and an address, upload any small PDF as an ID document, and submit KYC.

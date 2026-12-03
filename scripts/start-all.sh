@@ -22,4 +22,5 @@ claims-service claims_service 8007
 document-service document_service 8008
 notification-service notification_service 8009
 audit-service audit_service 8010
+assistant-service assistant_service 8011
 LIST

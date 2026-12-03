@@ -67,3 +67,40 @@ def test_dashboard_aggregates_for_staff_only(client: TestClient, tokens: TokenFa
 
 def test_unknown_route(client: TestClient) -> None:
     assert client.get("/api/v1/nothing-here").status_code == 404
+
+
+def test_assistant_ask_is_public_and_routed(client: TestClient, upstreams: Upstreams) -> None:
+    r = client.post("/api/v1/assistant/ask", json={"question": "How do I claim?"})
+    assert r.status_code == 200 and r.json()["port"] == 8011 and r.json()["auth"] is None
+    assert client.get("/api/v1/assistant/anything").status_code == 401  # only POST /ask is public
+
+
+def test_assistant_has_its_own_rate_limit(client: TestClient) -> None:
+    codes = [client.post("/api/v1/assistant/ask", json={"question": "hi there"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert client.get("/api/v1/plans").status_code == 200  # other routes keep the general limit
+
+
+def test_knowledge_assistant_routes_need_a_token(client: TestClient, tokens: TokenFactory) -> None:
+    """ADR-017: chat, conversations and documents are routed to assistant-service and are never public."""
+    assert client.post("/api/v1/assistant/chat", json={"message": "hello"}).status_code == 401
+    assert client.get("/api/v1/assistant/conversations").status_code == 401
+    assert client.get("/api/v1/assistant/documents").status_code == 401
+    t = h(tokens.customer(uuid.uuid4()))
+    r = client.post("/api/v1/assistant/chat", json={"message": "What is covered?"}, headers=t)
+    assert r.status_code == 200 and r.json()["port"] == 8011 and r.json()["path"] == "/api/v1/assistant/chat"
+    assert r.json()["auth"] == t["Authorization"]  # the service re-verifies the token itself
+
+
+def test_chat_shares_the_strict_assistant_limit(client: TestClient, tokens: TokenFactory) -> None:
+    t = h(tokens.customer(uuid.uuid4()))
+    codes = [client.post("/api/v1/assistant/chat", json={"message": "hi there"}, headers=t).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_knowledge_document_listing_uses_the_general_limit(client: TestClient, tokens: TokenFactory) -> None:
+    """The admin page polls the document list; that must not consume the LLM-protecting assistant limit."""
+    admin = h(tokens.staff(uuid.uuid4(), "ADMIN"))
+    codes = [client.get("/api/v1/assistant/documents", headers=admin).status_code for _ in range(5)]
+    assert codes == [200] * 5
+    assert client.post("/api/v1/assistant/ask", json={"question": "still allowed"}).status_code == 200

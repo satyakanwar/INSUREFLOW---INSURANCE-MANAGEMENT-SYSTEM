@@ -7,6 +7,8 @@
 | Shared library (10 tests) | Token verification, ownership rule, topic routing, retry -> DLQ routing, outbox survives broker outage, idempotent consumer | `cd libs\insureflow-common; ..\..\.venv\Scripts\python -m pytest` |
 | Service tests (86 tests in 11 suites) | Each service's API, rules, permissions, isolation and events against its real `*_test` PostgreSQL database | `cd backend\<service>; ..\..\.venv\Scripts\python -m pytest` |
 | End-to-end (10 tests) | All 11 apps through the gateway: register -> quote -> KYC -> apply -> underwrite -> pay -> policy -> PDF -> claim -> settle -> renew -> cancel/refund -> audit/dashboard + authorization boundaries | `.\.venv\Scripts\python -m pytest tests\e2e` |
+| Knowledge-base assistant | PDF extraction, chunking, embeddings and Azure AI Search queries (fakes), ingestion lifecycle, chat grounding/citations/abstention, prompt-injection fencing, audience isolation, conversation privacy (BR-KB) | `cd backend\assistant-service; ..\..\.venv\Scripts\python -m pytest` |
+| Live Azure (opt-in) | Real embedding size, hybrid search with audience filter, private blob round trip; skipped unless `RUN_AZURE_LIVE_TESTS=1` | `.\.venv\Scripts\python -m pytest backend\assistant-service\tests\test_azure_live.py -v` |
 | Live smoke | Real processes, ports, JWKS, service tokens; event-driven steps if RabbitMQ is running | `.\.venv\Scripts\python scripts\smoke_test.py` |
 | Frontend (14 tests) | Formatting, error mapping, components, form validation, role permissions | `npm test` in each portal |
 | Static gates | Ruff, Mypy, Bandit, pip-audit, ESLint, tsc, builds | `.\scripts\check-all.ps1` |

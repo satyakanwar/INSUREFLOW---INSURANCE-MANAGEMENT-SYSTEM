@@ -22,8 +22,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-SERVICES = ["auth", "customer", "product", "quotation", "policy", "payment", "claims", "document", "notification", "audit"]
-for n in SERVICES:
+SERVICES = ["auth", "customer", "product", "quotation", "policy", "payment", "claims", "document", "notification", "audit", "assistant"]
+STATELESS: list[str] = []  # no database or events: API docs only (assistant-service owns a database since ADR-017)
+PORTS = {n: 8001 + i for i, n in enumerate(SERVICES)}
+for n in [*SERVICES, *STATELESS]:
     sys.path.insert(0, str(ROOT / "backend" / f"{n}-service"))
 sys.path.insert(0, str(ROOT / "backend" / "api-gateway"))
 
@@ -55,6 +57,10 @@ def openapi(name: str) -> dict[str, Any]:
         kwargs["verifier"] = TokenFactory().verifier()
     if name in {"quotation", "policy", "payment", "claims", "document"}:
         kwargs["clients"] = {}
+    if name == "assistant":
+        from assistant_service.generator import ExtractiveGenerator
+
+        kwargs.update(generator=ExtractiveGenerator(), fetch_plans=lambda: [], completer=None)
     return main.create_application(settings, **kwargs).openapi()  # type: ignore[no-any-return]
 
 
@@ -80,11 +86,9 @@ def gen_api() -> None:
         HEADER,
         "# API contracts\n\nRequest and response schemas per endpoint (from OpenAPI). See API_DOCUMENTATION.md for access rules.\n",
     ]
-    for n in SERVICES:
+    for n in [*SERVICES, *STATELESS]:
         spec = openapi(n)
-        human.append(
-            f"\n## {n.title()} Service (port {8001 + SERVICES.index(n)})\n\n| Method | Path | Summary | Access |\n|---|---|---|---|\n"
-        )
+        human.append(f"\n## {n.title()} Service (port {PORTS[n]})\n\n| Method | Path | Summary | Access |\n|---|---|---|---|\n")
         contracts.append(f"\n## {n}-service\n")
         for path, ops in sorted(spec["paths"].items()):
             for method, op in ops.items():

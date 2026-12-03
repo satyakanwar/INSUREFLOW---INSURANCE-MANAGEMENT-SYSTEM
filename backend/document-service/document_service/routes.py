@@ -19,7 +19,15 @@ Verifier = Annotated[Principal, Depends(require_permissions("documents:verify"))
 
 def svc(request: Request, db: DB) -> DocumentService:
     s = request.app.state.settings
-    return DocumentService(db, request.app.state.storage, request.app.state.clients, s.download_signing_key, s.max_upload_mb)
+    return DocumentService(
+        db,
+        request.app.state.storage,
+        request.app.state.clients,
+        s.download_signing_key,
+        s.max_upload_mb,
+        container_for=s.container_for,
+        legacy_container=s.azure_storage_container,
+    )
 
 
 Svc = Annotated[DocumentService, Depends(svc)]
@@ -50,7 +58,12 @@ async def upload(
 ) -> Any:
     data = await file.read(service.max_bytes + 1)
     d = service.upload(p, file.filename or "file", file.content_type, data, category, related_entity_type, related_entity_id)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        service.discard(d)  # the file was stored but the row was not: remove the file (no orphaned customer data)
+        raise
     return d
 
 
