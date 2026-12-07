@@ -16,6 +16,8 @@ COPY frontend/admin-portal/ ./
 RUN npm run build
 
 FROM nginx:1.27-alpine
+# Remove the stock "Welcome to nginx" site: it claims server_name localhost and would answer unmatched hosts.
+RUN rm -f /etc/nginx/conf.d/default.conf
 COPY --from=client /src/dist /usr/share/nginx/client
 COPY --from=admin /src/dist /usr/share/nginx/admin
 COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
