@@ -96,6 +96,25 @@ Run these from your PC (`az login` first). Replace `<rg>`, `<region>`, `<acr>`, 
 6. **Foundry (optional, keyless):** `az role assignment create --assignee $PRINCIPAL --role "Cognitive Services OpenAI User" --scope <foundry-resource-id>`.
    Otherwise put the key in `FOUNDRY_API_KEY` in the VM's `.env`.
 
+## 4a. Automatic builds with GitHub Actions (CI/CD)
+
+- **CI** (`.github/workflows/ci.yml`, already there): on every push and pull request it runs lint, type checks, security checks,
+  migrations and all tests, and builds both portals.
+- **CD** (`.github/workflows/docker-publish.yml`): when CI **passes** on `main`, it builds the 14 images (one per microservice
+  plus web and migrate, in parallel) and pushes them to Docker Hub as `<user>/<image>:<7-char commit sha>` and `:latest`.
+  A version tag (`git tag v1.0.0 && git push origin v1.0.0`) also pushes `:v1.0.0`. You can also start it by hand:
+  Actions → **Docker images** → *Run workflow*.
+
+One-time setup in GitHub → your repository → **Settings → Secrets and variables → Actions**:
+
+| Tab | Name | Value |
+|---|---|---|
+| Variables | `DOCKERHUB_USERNAME` | your Docker Hub username |
+| Secrets | `DOCKERHUB_TOKEN` | Docker Hub access token with **Read & Write** (never your password) |
+
+Then on the VM, deploying a new version is only: set `TAG=<sha>` (or `latest`) in `.env`, `docker compose pull`, `docker compose up -d`.
+No build on the VM. The application keys stay in the VM's `.env`; GitHub only gets the Docker Hub token.
+
 ## 4b. Docker Hub account (once)
 
 1. Sign up at hub.docker.com. Under **Account settings → Personal access tokens** create two tokens:

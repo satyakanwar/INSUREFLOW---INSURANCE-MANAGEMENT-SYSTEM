@@ -79,9 +79,12 @@ def test_refresh_rotation_and_reuse_detection(client: TestClient) -> None:
     assert r.status_code == 200
     second = r.cookies["if_client_rt"]
     assert second != first
-    # replay the old (rotated) token -> whole family revoked
+    # replay the old (rotated) token -> whole family revoked. Clear the jar first: setting a cookie without the
+    # server's domain adds a second "if_client_rt" next to the current one instead of replacing it.
+    client.cookies.clear()
     client.cookies.set("if_client_rt", first, path="/api/v1/auth")
     assert client.post("/api/v1/auth/refresh?portal=client").json()["error"]["code"] == "REFRESH_TOKEN_REUSED"
+    client.cookies.clear()
     client.cookies.set("if_client_rt", second, path="/api/v1/auth")
     assert client.post("/api/v1/auth/refresh?portal=client").status_code == 401
 
