@@ -1,0 +1,6 @@
+# Files that run inside Linux containers must keep LF endings, even on Windows with core.autocrlf=true.
+# A CRLF postgres-init.sh fails with "cannot execute: required file not found" and no service DB users get created.
+*.sh            text eol=lf
+Dockerfile      text eol=lf
+*.Dockerfile    text eol=lf
+infrastructure/nginx/**  text eol=lf
