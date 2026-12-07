@@ -2,6 +2,7 @@
 
   python -m auth_service.cli create-superadmin --email admin@example.com --name "Asha Rao"
   python -m auth_service.cli seed-demo-users          # synthetic staff + customer, random passwords
+  python -m auth_service.cli set-password --email underwriter@insureflow.example   # set / reset any user's password
 
 Passwords are never accepted on the command line (they would end up in shell history).
 """
@@ -16,6 +17,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from insureflow_common.db import Database
+from insureflow_common.errors import AppError
 from insureflow_common.security import CUSTOMER
 
 from .config import REPO_ROOT, Settings
@@ -76,6 +78,41 @@ def _create(db: Database, email: str, name: str, user_type: str, roles: list[str
     return True
 
 
+def _set_password(db: Database, email: str, password: str) -> bool:
+    """Operator password reset: same effect as the emailed reset link (unlock, sign out everywhere, audit event)."""
+    from insureflow_common.db import utcnow
+    from insureflow_common.events import record_event
+
+    from .db import OutboxEvent
+    from .models import RefreshToken
+
+    with db.session() as s:
+        user = s.scalar(select(User).where(User.email == email))
+        if user is None:
+            return False
+        user.password_hash = hash_password(password)
+        user.locked_until = None
+        user.failed_login_count = 0
+        for rt in s.scalars(select(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))):
+            rt.revoked_at = utcnow()
+        record_event(s, OutboxEvent, producer="auth-service", event_type="PasswordChanged", payload={"user_id": user.id, "via": "cli"})
+        s.commit()
+    return True
+
+
+def _ask_password() -> str | None:
+    pw = getpass.getpass("Password: ")
+    if pw != getpass.getpass("Repeat password: "):
+        print("Passwords do not match", file=sys.stderr)
+        return None
+    try:
+        validate_password_policy(pw)
+    except AppError as exc:
+        print(exc.message, file=sys.stderr)
+        return None
+    return pw
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="auth_service.cli")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -83,17 +120,26 @@ def main(argv: list[str] | None = None) -> int:
     p1.add_argument("--email", required=True)
     p1.add_argument("--name", required=True)
     sub.add_parser("seed-demo-users")
+    p2 = sub.add_parser("set-password", help="set a new password for an existing user (asks for it; never on the command line)")
+    p2.add_argument("--email", required=True)
     args = parser.parse_args(argv)
 
     db = Database(Settings().database_url)
     if args.cmd == "create-superadmin":
-        pw = getpass.getpass("Password: ")
-        if pw != getpass.getpass("Repeat password: "):
-            print("Passwords do not match", file=sys.stderr)
+        pw = _ask_password()
+        if pw is None:
             return 1
-        validate_password_policy(pw)
         created = _create(db, args.email.lower(), args.name, "staff", ["SUPER_ADMIN"], pw)
         print("Super admin created" if created else "A user with that email already exists")
+        return 0
+    if args.cmd == "set-password":
+        pw = _ask_password()
+        if pw is None:
+            return 1
+        if not _set_password(db, args.email.lower(), pw):
+            print(f"No user with email {args.email}", file=sys.stderr)
+            return 1
+        print(f"Password set for {args.email.lower()} (account unlocked, other sessions signed out)")
         return 0
 
     out = REPO_ROOT / "var" / "demo-credentials.txt"
