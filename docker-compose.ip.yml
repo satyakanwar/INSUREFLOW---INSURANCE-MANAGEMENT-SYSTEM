@@ -1,0 +1,10 @@
+# Open InsureFlow by the VM's public IP (no domain, plain HTTP - for testing):
+#   Client Portal  http://<public-ip>        Admin Portal  http://<public-ip>:8080
+# Use:  docker compose -f docker-compose.yml -f docker-compose.ip.yml up -d
+#   or put  COMPOSE_FILE=docker-compose.yml:docker-compose.ip.yml  in .env and keep using plain "docker compose".
+# Not for production: use docker-compose.prod.yml (HTTPS) once you have a domain.
+services:
+  web:
+    ports: ["80:80", "8080:8080"]
+    volumes:
+      - ./infrastructure/nginx/admin-port.conf.template:/etc/nginx/templates/admin-port.conf.template:ro

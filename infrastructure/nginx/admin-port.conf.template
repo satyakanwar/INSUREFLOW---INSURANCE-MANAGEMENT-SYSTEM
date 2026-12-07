@@ -1,0 +1,8 @@
+# Admin Portal on its own port, for running by public IP without a domain: http://<public-ip>:8080
+# Mounted only by docker-compose.ip.yml. Restrict port 8080 in the Azure NSG to your own IP.
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/admin;
+  include /etc/nginx/templates/common.inc;
+}
