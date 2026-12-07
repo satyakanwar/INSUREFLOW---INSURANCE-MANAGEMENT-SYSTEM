@@ -74,6 +74,7 @@ def main() -> None:
         "",
         f"Grand Total: {a.amount}.00",
     ]
+    other = "Sanjay Gupta" if a.patient != "Sanjay Gupta" else "Rahul Verma"  # a different patient for file 5
     files = {
         "1-discharge-summary.pdf": [
             *head,
@@ -121,9 +122,7 @@ def main() -> None:
             f"Reported on: {d(a.admit)}",
             "Dr. M. Iyer, MD (Pathology)",
         ],
-        "5-other-patient-bill.pdf": [
-            line.replace(a.patient, "Rahul Verma").replace(f"CCH/2026/{a.ref}", f"CCH/2026/{a.ref}P") for line in bill
-        ],
+        "5-other-patient-bill.pdf": [line.replace(a.patient, other).replace(f"CCH/2026/{a.ref}", f"CCH/2026/{a.ref}P") for line in bill],
     }
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

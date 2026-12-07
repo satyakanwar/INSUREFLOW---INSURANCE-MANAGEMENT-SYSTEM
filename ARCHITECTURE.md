@@ -924,6 +924,7 @@ Each decision gets its own file in `docs/adr/`.
 | 015-017 | Assistant service: help widget, Azure OpenAI/Blob, knowledge-base RAG with Azure AI Search | See the ADR files |
 | 018 | Microsoft Foundry LLM layer (gpt-oss-20b, any endpoint shape) + shared Blob storage adapters | Model/provider is configuration; one private storage implementation |
 | 019 | AI claim assessment inside claims-service: documents -> extraction -> deterministic checks -> guarded proposal; officer decides | Faster, consistent claim review without taking the decision away from a human |
+| 020 | AI KYC validation inside customer-service: ID reading, rule checks, fraud flags, guarded recommendation, automatic re-upload request; underwriter decides | Instant feedback for customers, faster and safer KYC review |
 
 ## 17. Risks and open items
 

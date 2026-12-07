@@ -10,9 +10,11 @@ from insureflow_common.events import EventEnvelope, EventHandlers, record_event
 from insureflow_common.security import Principal
 
 from .db import OutboxEvent
-from .models import Address, Customer, FamilyMember, InsuranceHistory, Nominee
+from .kyc_ai.worker import enqueue, latest
+from .models import Address, Customer, FamilyMember, InsuranceHistory, KycCheck, Nominee
 
 PRODUCER = "customer-service"
+REVIEWABLE = ("PENDING", "RESUBMISSION_REQUIRED")
 
 
 def is_profile_complete(c: Customer) -> bool:
@@ -20,8 +22,8 @@ def is_profile_complete(c: Customer) -> bool:
 
 
 class CustomerService:
-    def __init__(self, session: Session) -> None:
-        self.s = session
+    def __init__(self, session: Session, ai_enabled: bool = False) -> None:
+        self.s, self.ai_enabled = session, ai_enabled
 
     def _event(self, event_type: str, payload: dict[str, Any], actor: Principal | None) -> None:
         record_event(self.s, OutboxEvent, producer=PRODUCER, event_type=event_type, payload=payload, actor=actor)
@@ -135,22 +137,63 @@ class CustomerService:
         c.kyc_document_ids = [str(d) for d in document_ids]
         c.kyc_submitted_at = utcnow()
         c.kyc_rejection_reason = None
+        c.kyc_resubmit_message = None
+        c.kyc_ai_recommendation, c.kyc_ai_confidence, c.kyc_ai_fast_track, c.kyc_ai_outcome = None, None, False, None
         self._event("KycSubmitted", {"customer_id": c.id, "document_ids": c.kyc_document_ids, "id_type": id_type}, actor)
+        if self.ai_enabled:
+            enqueue(self.s, c, "SUBMITTED")
         return c
+
+    # -- AI KYC check (ADR-020): staff only; customers see only the re-upload message
+    def kyc_check(self, customer_id: uuid.UUID) -> tuple[Customer, KycCheck | None, KycCheck | None]:
+        c = self.get(customer_id)
+        return c, latest(self.s, c.id), latest(self.s, c.id, completed_only=True)
+
+    def rerun_kyc_check(self, customer_id: uuid.UUID) -> KycCheck:
+        if not self.ai_enabled:
+            raise AppError("AI KYC check is turned off (KYC_AI_ENABLED=false)", code="AI_DISABLED", status_code=409)
+        c = self.get(customer_id)
+        if c.kyc_status not in REVIEWABLE or not c.kyc_document_ids:
+            raise AppError(f"KYC is {c.kyc_status}; only a pending submission can be checked", code="KYC_NOT_PENDING", status_code=409)
+        if self.s.scalar(select(KycCheck.id).where(KycCheck.customer_id == c.id, KycCheck.status == "RUNNING").limit(1)):
+            raise AppError("A KYC check is already running", code="CHECK_RUNNING", status_code=409)
+        return enqueue(self.s, c, "RERUN")
+
+    def _ai_outcome(self, c: Customer, approve: bool, reason: str | None) -> None:
+        k = latest(self.s, c.id, completed_only=True)
+        if k is None or k.recommendation is None or k.submitted_at != c.kyc_submitted_at:
+            c.kyc_ai_outcome = "NO_AI"
+            return
+        if k.recommendation == "NEEDS_REVIEW":
+            c.kyc_ai_outcome = "REVIEWED"
+            return
+        agreed = (k.recommendation == "VERIFY") == approve
+        if not agreed and (not reason or len(reason.strip()) < 5):
+            raise BusinessRuleError(
+                f"Your decision differs from the AI check ({k.recommendation.replace('_', ' ').lower()}); "
+                "give a reason (at least 5 characters)",
+                code="REASON_REQUIRED",
+            )
+        c.kyc_ai_outcome = "AGREED" if agreed else "OVERRIDDEN"
 
     def review_kyc(self, actor: Principal, customer_id: uuid.UUID, approve: bool, reason: str | None = None) -> Customer:
         c = self.get(customer_id)
-        if c.kyc_status != "PENDING":
-            raise AppError(f"KYC is {c.kyc_status}; only PENDING submissions can be reviewed", code="KYC_NOT_PENDING", status_code=409)
+        if c.kyc_status not in REVIEWABLE:
+            raise AppError(f"KYC is {c.kyc_status}; only pending submissions can be reviewed", code="KYC_NOT_PENDING", status_code=409)
+        self._ai_outcome(c, approve, reason)
         c.kyc_status = "VERIFIED" if approve else "REJECTED"
+        c.kyc_resubmit_message = None
         c.kyc_reviewed_at = utcnow()
         c.kyc_reviewed_by = actor.user_id
         c.kyc_rejection_reason = None if approve else reason
-        self._event("KycVerified" if approve else "KycRejected", {"customer_id": c.id, "reason": reason}, actor)
+        payload = {"customer_id": c.id, "reason": None if approve else reason, "ai_outcome": c.kyc_ai_outcome}
+        self._event("KycVerified" if approve else "KycRejected", payload, actor)
         return c
 
     # -- staff queries
-    def search(self, q: str | None, kyc_status: str | None, active: bool | None, page: int, size: int) -> tuple[list[Customer], int]:
+    def search(
+        self, q: str | None, kyc_status: str | None, active: bool | None, page: int, size: int, fast_track: bool | None = None
+    ) -> tuple[list[Customer], int]:
         stmt = select(Customer)
         if q:
             like = f"%{q.lower()}%"
@@ -159,10 +202,18 @@ class CustomerService:
             )
         if kyc_status:
             stmt = stmt.where(Customer.kyc_status == kyc_status)
+        if fast_track is not None:
+            stmt = stmt.where(Customer.kyc_ai_fast_track == fast_track)
         if active is not None:
             stmt = stmt.where(Customer.is_active == active)
         total = self.s.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-        rows = list(self.s.scalars(stmt.order_by(Customer.created_at.desc()).offset((page - 1) * size).limit(size)))
+        # In the KYC queue, clean AI results (fast track) come first, then the oldest submissions (ADR-020)
+        order = (
+            (Customer.kyc_ai_fast_track.desc(), Customer.kyc_submitted_at.asc())
+            if kyc_status in REVIEWABLE
+            else (Customer.created_at.desc(),)
+        )
+        rows = list(self.s.scalars(stmt.order_by(*order).offset((page - 1) * size).limit(size)))
         return rows, total
 
     def history(self, customer_id: uuid.UUID) -> list[InsuranceHistory]:

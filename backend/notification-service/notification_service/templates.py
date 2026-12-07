@@ -90,6 +90,13 @@ T: dict[str, Template] = {
         lambda p: "/profile",
         ("IN_APP", "EMAIL"),
     ),
+    "KycResubmissionRequested": Template(
+        "KYC",
+        lambda p: "Please re-submit your KYC documents",
+        lambda p: p.get("message") or "We could not complete your KYC check. Please upload a clear copy of your ID and submit again.",
+        lambda p: "/profile",
+        ("IN_APP", "EMAIL"),
+    ),
     "ApplicationSubmitted": Template(
         "APPLICATION",
         lambda p: f"Application {p['application_no']} submitted",

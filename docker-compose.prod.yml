@@ -21,7 +21,8 @@ services:
   api-gateway: { <<: *logging, environment: { <<: *prod-env } }
   auth-service:
     <<: *logging
-    environment: { <<: *prod-env, COOKIE_SECURE: "true", STAFF_MFA_REQUIRED: "true", REQUIRE_EMAIL_VERIFICATION: "true" }
+    # Email verification needs a real mail sender; set REQUIRE_EMAIL_VERIFICATION=false in .env until you have one.
+    environment: { <<: *prod-env, COOKIE_SECURE: "true", STAFF_MFA_REQUIRED: "true", REQUIRE_EMAIL_VERIFICATION: "${REQUIRE_EMAIL_VERIFICATION:-true}" }
   customer-service: { <<: *logging, environment: { <<: *prod-env } }
   product-service: { <<: *logging, environment: { <<: *prod-env } }
   quotation-service: { <<: *logging, environment: { <<: *prod-env } }

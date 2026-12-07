@@ -35,3 +35,6 @@ Thumbs.db
 !.vscode/launch.json
 !.vscode/extensions.json
 !.vscode/tasks.json
+
+# Release bundles made by scripts/release.ps1
+deploy-bundle/

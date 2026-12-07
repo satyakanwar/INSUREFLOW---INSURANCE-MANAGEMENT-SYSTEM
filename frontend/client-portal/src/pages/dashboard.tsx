@@ -26,7 +26,7 @@ export function DashboardPage() {
       <div className="mb-6 space-y-3">
         {me.data && me.data.kycStatus !== "VERIFIED" && (
           <Alert tone="amber">
-            KYC status: <strong>{me.data.kycStatus.replace("_", " ").toLowerCase()}</strong>. Policies activate only after KYC is verified.{" "}
+            KYC status: <strong>{me.data.kycStatus.replaceAll("_", " ").toLowerCase()}</strong>. Policies activate only after KYC is verified.{" "}
             <Link className="font-medium underline" to="/profile?tab=kyc">Complete KYC</Link>
           </Alert>
         )}

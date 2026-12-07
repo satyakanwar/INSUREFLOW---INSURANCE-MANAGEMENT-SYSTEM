@@ -19,5 +19,6 @@
 - ADR-017: Knowledge-base RAG over uploaded PDFs, with Azure AI Search and saved conversations (partly supersedes ADR-015)
 - ADR-018: Microsoft Foundry LLM layer (gpt-oss-20b) and shared Azure Blob Storage adapters
 - ADR-019: AI claim assessment inside claims-service (the AI proposes, a claims officer decides)
+- ADR-020: AI KYC validation inside customer-service (the AI checks, an underwriter decides)
 
 Add new decisions as `NNN-title.md` (context, decision, consequences). Never rewrite an accepted ADR; supersede it.

@@ -1,8 +1,14 @@
 # Deployment guide (Docker Compose and Azure Ubuntu VM)
 
-> Docker is **optional for development**. These steps are for running the containerised stack locally or deploying to Azure.
-> The Docker and Azure assets have been written and statically checked (YAML parses, all 26 required variables resolve). They have **not yet been
-> built or run**: the build sandbox had no Docker. Expect to iterate the first time; report issues back.
+> Docker is **optional for development**. Deployment works like this: **each microservice has its own Dockerfile → build the images
+> on your PC → push them to Docker Hub → `docker compose` pulls them and runs the whole application, one container per service**
+> (on your PC or on the Azure VM). The VM never gets source code and never builds anything. (Azure Container Registry works too:
+> `release.ps1 -AcrName <acr>`.)
+>
+> **Test status:** the compose files (base + prod) were validated with Docker Compose. A test build checked that `.dockerignore`
+> keeps every `.env`, `var/`, `*.pem` and `local-secrets.json` out of the build context. The VM scripts pass `bash -n`.
+> Not yet tested end to end: building the images, pushing to Docker Hub, and running them, because the sandbox could not reach
+> Docker Hub. `release.ps1` has not been run yet. Treat the first real deploy as the test, and report any errors.
 
 ## 1. Run with Docker Compose (any machine)
 
@@ -19,81 +25,132 @@ Open http://localhost (Client Portal) and http://admin.localhost (Admin Portal).
 
 Only the `web` container (Nginx) publishes a port. PostgreSQL, RabbitMQ and the services are on the private `backend` network. A one-shot `migrate` container applies all migrations before services start.
 
-## 2. Azure VM: one-time preparation
+## 2. How the release flow works
 
-1. **VM:** Ubuntu Server 24.04 LTS, Standard_D4s_v5 (4 vCPU / 16 GB), 64 GB+ Premium SSD, system-assigned **managed identity** on.
-2. **Network security group:** allow 80 and 443 from the Internet; allow 22 **only from your IP**. Deny everything else (no 5432, 5672, 15672 or 8000-8010).
-3. **DNS:** A records for `app.<domain>` and `admin.<domain>` pointing at the VM's public IP.
-4. **Storage account** (private, no public blob access). Create the private containers `customer-documents`, `claim-documents`, `generated-policy-documents`, `rag-knowledge-base` and `backups` (document-service also creates its containers at start-up when its identity may). Grant the VM's identity **Storage Blob Data Contributor** on the account:
+```
+ YOUR PC (Windows)                         AZURE                                   AZURE UBUNTU VM
+ release.ps1 -DockerHubUser U   ──push──▶  docker.io/U/<image>:<git-sha>   ◀──pull──  vm-deploy.sh <git-sha>
+  docker compose build (14 images)            (Docker Hub)                             docker compose pull + up
+  + deploy bundle (.tgz, no code/keys)  ──scp──────────────────────────────────────▶  /opt/insureflow
+                                                                                       .env  ← ALL keys live only here
+```
+
+| Image | Built from |
+|---|---|
+| auth, customer, product, quotation, policy, payment, claims, document, notification, audit, assistant services, api-gateway (12) | each its own `backend/<service>/Dockerfile` (build context = repository root, for the shared library) |
+| `web` (Nginx + both React portals) | `frontend/Dockerfile` |
+| `migrate` (runs Alembic for all service databases, then exits) | `infrastructure/docker/migrate.Dockerfile` |
+| `postgres:17`, `rabbitmq:4-management` | pulled from Docker Hub by the VM |
+
+**Images contain no secrets.** `.dockerignore` excludes every `.env`, `var/` (JWT keys, uploads), `*.pem`, `*.key`, `.venv`, `node_modules`, tests and docs.
+Every setting reaches a container as an environment variable from the VM's `.env`, at start-up.
+
+## 3. Where each key goes
+
+**Rule: all keys go in one file, `/opt/insureflow/.env` on the VM** (`chmod 600`). They never go in Git, in an image, in the
+frontend, or in `release.ps1`. On your PC you need no Azure keys at all, only `az login`.
+
+| What | `.env` variable(s) on the VM | Where to get it | Used by |
+|---|---|---|---|
+| DB passwords, RabbitMQ password, service client secrets, download signing key, KYC fingerprint key | generated, section A | `vm-setup.sh` runs `devtool.py init-docker-env` | all services |
+| JWT signing key | not in `.env`: file `var/keys/jwt_private.pem` | created by `vm-deploy.sh` with `openssl` on the VM | auth-service (mounted read-only) |
+| Foundry chat model | `FOUNDRY_ENDPOINT`, `FOUNDRY_API_KEY`, `FOUNDRY_MODEL_DEPLOYMENT` (+ `FOUNDRY_API_VERSION` if needed) | Foundry portal → your gpt-oss-20b deployment → Target URI and Key | assistant, claims (ADR-019), customer KYC (ADR-020) |
+| Foundry embeddings | `FOUNDRY_EMBEDDING_DEPLOYMENT`, `FOUNDRY_EMBEDDING_ENDPOINT`, `FOUNDRY_EMBEDDING_API_KEY`, `EMBEDDING_DIMENSIONS` | Foundry portal → embedding deployment | assistant |
+| Keyless Foundry (better) | leave `FOUNDRY_API_KEY` empty | VM identity gets **Cognitive Services OpenAI User** on the Foundry resource | same |
+| Blob Storage (production) | `AZURE_STORAGE_ACCOUNT_URL=https://<account>.blob.core.windows.net` and **no** connection string | storage account → Endpoints. VM identity gets **Storage Blob Data Contributor** | document-service, assistant |
+| Blob fallback (only if you cannot use managed identity) | `AZURE_STORAGE_CONNECTION_STRING` | storage account → Access keys | same |
+| Azure AI Search | `SEARCH_BACKEND=azure_search`, `AZURE_SEARCH_ENDPOINT`, `AZURE_SEARCH_ADMIN_KEY`, `AZURE_SEARCH_INDEX_NAME` | Search service → Keys | assistant |
+| Document Intelligence (OCR, optional) | `*_OCR_PROVIDER=azure_document_intelligence`, `AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT`, `AZURE_DOCUMENT_INTELLIGENCE_KEY` | Document Intelligence resource → Keys and Endpoint | assistant, claims, customer |
+| Registry | `REGISTRY=docker.io/<your-dockerhub-user>` (`TAG` is written by `vm-deploy.sh`). The Docker Hub login is NOT in `.env`: run `docker login` once | hub.docker.com | VM pull |
+| Hosts | `CLIENT_HOST`, `ADMIN_HOST`, `PUBLIC_BASE_URL`, `ADMIN_BASE_URL` | your DNS names | web, auth, document |
+
+To change a key later: edit `.env`, then `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d` (it recreates only the
+containers whose settings changed). Optional hardening: move the keys to Azure Key Vault and write `.env` from it at boot.
+
+## 4. One-time Azure setup
+
+Run these from your PC (`az login` first). Replace `<rg>`, `<region>`, `<acr>`, `<vm>`, `<account>`.
+
+1. **Container registry (only if you use ACR instead of Docker Hub):**
+   ```bash
+   az acr create -g <rg> -n <acr> --sku Basic --admin-enabled false
+   ```
+2. **VM:** Ubuntu Server 24.04 LTS, Standard_D4s_v5 (4 vCPU / 16 GB), 64 GB+ disk, **system-assigned managed identity on**.
+   ```bash
+   az vm identity assign -g <rg> -n <vm>
+   PRINCIPAL=$(az vm show -g <rg> -n <vm> --query identity.principalId -o tsv)
+   # ACR only: the VM may PULL images (not push)
+   az role assignment create --assignee $PRINCIPAL --role AcrPull --scope $(az acr show -n <acr> --query id -o tsv)
+   ```
+3. **Network security group:** 80 and 443 from the Internet; 22 **only from your IP**. Nothing else (no 5432, 5672, 15672, 8000-8010).
+4. **DNS:** A records for `app.<domain>` and `admin.<domain>` → the VM's public IP.
+5. **Storage account** (private) and the VM identity's access to it:
    ```bash
    az storage account create -n <account> -g <rg> -l <region> --sku Standard_LRS --allow-blob-public-access false --min-tls-version TLS1_2
    for c in customer-documents claim-documents generated-policy-documents rag-knowledge-base backups; do
      az storage container create --account-name <account> -n $c --auth-mode login --public-access off
    done
-   az role assignment create --assignee <vm-principal-id> --role "Storage Blob Data Contributor" \
+   az role assignment create --assignee $PRINCIPAL --role "Storage Blob Data Contributor" \
      --scope $(az storage account show -n <account> -g <rg> --query id -o tsv)
    ```
-5. On the VM:
-   ```bash
-   sudo apt update && sudo apt -y upgrade
-   curl -fsSL https://get.docker.com | sudo sh
-   sudo usermod -aG docker $USER && newgrp docker
-   sudo apt -y install certbot
-   sudo ufw allow OpenSSH && sudo ufw allow 80,443/tcp && sudo ufw enable
-   ```
-6. **Get the code:** clone the repository to `/opt/insureflow`.
-7. **Secrets:** create `/opt/insureflow/.env` with `python3 scripts/devtool.py init-docker-env`, then edit it:
-   - `APP_ENV=prod`
-   - `CLIENT_HOST=app.<domain>`, `ADMIN_HOST=admin.<domain>`
-   - `PUBLIC_BASE_URL=https://app.<domain>`, `ADMIN_BASE_URL=https://admin.<domain>`
-   - `AZURE_STORAGE_ACCOUNT_URL=https://<account>.blob.core.windows.net` (no connection string in production: managed identity)
-   - Microsoft Foundry (ADR-018): `FOUNDRY_ENDPOINT` (gpt-oss-20b Target URI), `FOUNDRY_MODEL_DEPLOYMENT=gpt-oss-20b`,
-     `FOUNDRY_EMBEDDING_DEPLOYMENT`, `EMBEDDING_DIMENSIONS`, and either `FOUNDRY_API_KEY` or (keyless) the role
-     **Cognitive Services OpenAI User** for the VM's identity on the Foundry resource. Then `SEARCH_BACKEND=azure_search`,
-     `AZURE_SEARCH_ENDPOINT`, `AZURE_SEARCH_INDEX_NAME`. Steps: [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md) section 5a.
+6. **Foundry (optional, keyless):** `az role assignment create --assignee $PRINCIPAL --role "Cognitive Services OpenAI User" --scope <foundry-resource-id>`.
+   Otherwise put the key in `FOUNDRY_API_KEY` in the VM's `.env`.
 
-   Then `chmod 600 .env`. Never commit this file. Optionally move secrets to Azure Key Vault.
-8. **TLS:** `sudo certbot certonly --standalone -d app.<domain> -d admin.<domain>` (run it before Nginx starts, or use the webroot method). Renewal: `sudo systemctl enable --now certbot.timer` plus a deploy hook that runs `docker compose restart web`.
-9. **Document storage:** `docker-compose.prod.yml` sets `STORAGE_PROVIDER=azure_blob` for document-service (`azure-storage-blob` and `azure-identity` are in its requirements). Files uploaded earlier to a single `documents` container stay readable (`AZURE_STORAGE_CONTAINER=documents`).
+## 4b. Docker Hub account (once)
 
-## 3. Deploy
+1. Sign up at hub.docker.com. Under **Account settings → Personal access tokens** create two tokens:
+   **Read & Write** (for your PC, to push) and **Read-only** (for the VM, to pull). Use a token, never your account password.
+2. **Privacy:** repositories are created automatically on the first push and are **public by default** on a free account.
+   The images contain no secrets, but they do contain your application code. To keep it private, create the repositories as
+   *private* first (free plans allow a limited number) or use Azure Container Registry (`release.ps1 -AcrName`).
+3. On the VM, once: `docker login -u <user>` with the read-only token (needed for private repositories; also avoids pull limits).
 
-```bash
-cd /opt/insureflow
-git fetch && git checkout <release-tag>
-export TAG=$(git rev-parse --short HEAD)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-docker compose ps
-curl -fsS https://app.<domain>/health
+## 5. First release
+
+**Test on your PC first** (Docker Desktop running): `python scripts\devtool.py init-docker-env`, fill in `.env`, then
+`docker compose up -d --build` and check http://localhost. This builds the same images locally.
+
+**On your PC** (Docker Desktop running, code committed):
+```powershell
+.\scripts\release.ps1 -DockerHubUser <user>
+# docker login (asks for the read & write token), builds 14 images, pushes docker.io/<user>/<image>:<git-sha>,
+# writes deploy-bundle\insureflow-deploy-<sha>.tgz
+scp deploy-bundle\insureflow-deploy-<sha>.tgz azureuser@<vm-ip>:/tmp/insureflow-deploy.tgz
 ```
 
-**Production behaviour** (`APP_ENV=prod`):
-- API docs are disabled;
-- cookies are Secure;
-- staff MFA and customer email verification are required;
-- services refuse to start with placeholder secrets.
-
-**AI assistant knowledge base (ADR-017):** production stores uploaded PDFs in a private Azure Blob container
-(`KNOWLEDGE_STORAGE=azure_blob` is forced by `docker-compose.prod.yml`). Before upgrading an existing VM, create
-`assistant_db` once (the Postgres init script only runs on a new volume) and set the Azure OpenAI, Azure AI Search and
-storage variables in `.env`. Resource creation, roles and the exact commands are in [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md)
-sections 5, 5a and 8. After the first start, check the model endpoints from inside the container:
-`docker compose exec assistant-service python -m assistant_service.llm.probe`. Run the database migrations for
-`assistant_db` (0002: allowed roles, content type) and `document_db` (0002: storage container, duplicate index); the
-`migrate` container does this on every deploy.
-
-**Better practice:** build images in CI, push them to a registry (GHCR or ACR) tagged with the git SHA, set `REGISTRY` and `TAG` in `.env`, and run `docker compose pull && docker compose up -d` without `--build`.
-
-## 4. Rollback
-
+**On the VM** (`ssh azureuser@<vm-ip>`):
 ```bash
-export TAG=<previous-sha>
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+sudo mkdir -p /opt/insureflow && sudo chown $USER /opt/insureflow
+tar -xzf /tmp/insureflow-deploy.tgz -C /opt/insureflow
+bash /opt/insureflow/infrastructure/deploy/vm-setup.sh app.<domain> admin.<domain> you@<domain>
+#   installs Docker, Azure CLI, certbot; firewall; TLS certificate; creates .env with generated secrets
+exit   # log out and back in once, so you can run docker without sudo
+nano /opt/insureflow/.env            # fill in sections C-F (table in section 3)
+bash /opt/insureflow/infrastructure/deploy/vm-deploy.sh <sha> --seed-products
+cd /opt/insureflow && docker compose -f docker-compose.yml -f docker-compose.prod.yml exec auth-service \
+  python -m auth_service.cli create-superadmin --email you@<domain> --name "Your Name"
 ```
 
+`vm-deploy.sh` refuses to start if `.env` still has placeholders, if no storage account URL is set, or if there is no TLS certificate.
+It pulls every image (Docker Hub: with the stored `docker login`; ACR: with the VM's managed identity), starts (`migrate` runs
+first), waits for health checks, and calls `https://<client-host>/health`. Check the AI connections afterwards:
+`docker compose ... exec assistant-service python -m assistant_service.llm.probe`.
+
+**Email verification:** production requires customers to verify their email, but notifications are only written to files (no mail
+server yet). Until you add one, put `REQUIRE_EMAIL_VERIFICATION=false` in `.env`, or new customers cannot sign in.
+
+**Production behaviour** (`APP_ENV=prod`): API docs are disabled; cookies are Secure; staff MFA is required; services refuse to start
+with placeholder secrets; documents and knowledge-base files go to private Blob containers.
+
+## 6. Next releases and rollback
+
+```powershell
+.\scripts\release.ps1 -DockerHubUser <user> -VmHost azureuser@<vm-ip>   # build, push, copy bundle, deploy (one command)
+```
+**Rollback:** `bash /opt/insureflow/infrastructure/deploy/vm-deploy.sh <previous-sha>`. The old images are still in the registry.
 Migrations are written expand-then-contract, so the previous version runs on the newer schema. Never run `alembic downgrade` in production without a reviewed plan and a fresh backup.
 
-## 5. Backups and restore
+## 7. Backups and restore
 
 Nightly cron on the VM (`/etc/cron.d/insureflow-backup`). It dumps every service database and uploads the dumps to the `backups` container using the managed identity:
 
@@ -109,7 +166,7 @@ Nightly cron on the VM (`/etc/cron.d/insureflow-backup`). It dumps every service
 
 Retention: 14 daily and 8 weekly backups (Blob lifecycle rule).
 
-## 6. Monitoring
+## 8. Monitoring
 
 | Signal | Where |
 |---|---|

@@ -1,0 +1,47 @@
+# Keeps secrets, local data and build junk OUT of the Docker build context and therefore out of every image.
+# Images are pushed to a registry: anything copied in here can be read by anyone who can pull the image.
+
+# ---- secrets and local configuration (each container gets its settings from docker compose instead) ----
+.env
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/local-secrets.json
+deploy-bundle/
+
+# ---- local data: uploaded documents, JWT keys, mail, logs, run files, sample files ----
+var/
+**/var/
+
+# ---- Python / Node / tool caches and local environments ----
+.venv/
+**/.venv/
+**/__pycache__/
+**/*.pyc
+.mypy_cache/
+**/.mypy_cache/
+.ruff_cache/
+**/.ruff_cache/
+.pytest_cache/
+**/.pytest_cache/
+**/node_modules/
+**/dist/
+**/coverage/
+
+# ---- not needed inside images ----
+.git/
+.github/
+.vscode/
+.claude/
+docs/
+reports/
+architecture/
+context/
+specs/
+tests/
+backend/*/tests/
+libs/*/tests/
+*.md
+**/*.egg-info/

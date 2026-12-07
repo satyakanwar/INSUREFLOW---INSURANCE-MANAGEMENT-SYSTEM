@@ -149,12 +149,16 @@ function Kyc({ me }: { me: Customer }) {
   const [idType, setIdType] = useState("PAN");
   const [last4, setLast4] = useState("");
   const submit = useSave("/customers/me/kyc", "post", "KYC submitted for review");
-  const canSubmit = me.kycStatus === "NOT_SUBMITTED" || me.kycStatus === "REJECTED";
+  const canSubmit = ["NOT_SUBMITTED", "REJECTED", "RESUBMISSION_REQUIRED"].includes(me.kycStatus);
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3"><span className="text-sm text-slate-600">Status</span><StatusBadge status={me.kycStatus} /></div>
       {me.kycStatus === "REJECTED" && <Alert tone="red">Rejected: {me.kycRejectionReason}. Please upload clear documents and submit again.</Alert>}
-      {me.kycStatus === "PENDING" && <Alert>Your documents are under review. We'll notify you when they are verified.</Alert>}
+      {me.kycStatus === "RESUBMISSION_REQUIRED" && (
+        <Alert tone="amber"><p className="font-medium">Please fix your KYC documents and submit again</p>
+          <p className="mt-1 whitespace-pre-line">{(me.kycResubmitMessage ?? "").replace(/^We could not complete your KYC check\. Please fix the following and submit again:\n/, "")}</p></Alert>
+      )}
+      {me.kycStatus === "PENDING" && <Alert>Your documents are under review. We check them automatically first and a member of our team makes the final decision. We'll notify you when they are verified.</Alert>}
       {me.kycDocumentIds.length > 0 && <Card title="Submitted documents"><DocumentList ids={me.kycDocumentIds} /></Card>}
       {canSubmit && (
         <Card title="Submit KYC">

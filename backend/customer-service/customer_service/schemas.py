@@ -1,5 +1,6 @@
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from pydantic import Field, field_validator
 
@@ -89,6 +90,7 @@ class CustomerOut(ApiModel):
     kyc_document_ids: list[str]
     kyc_submitted_at: datetime | None
     kyc_rejection_reason: str | None
+    kyc_resubmit_message: str | None  # what to fix, from the automatic check (ADR-020)
     profile_complete: bool
     addresses: list[AddressOut]
     nominees: list[NomineeOut]
@@ -104,6 +106,10 @@ class CustomerSummary(ApiModel):
     kyc_status: str
     is_active: bool
     created_at: datetime
+    kyc_submitted_at: datetime | None = None
+    kyc_ai_recommendation: str | None = None  # staff list only
+    kyc_ai_confidence: str | None = None
+    kyc_ai_fast_track: bool = False
 
 
 class KycSubmit(ApiModel):
@@ -114,6 +120,43 @@ class KycSubmit(ApiModel):
 
 class KycReject(ApiModel):
     reason: str = Field(min_length=5, max_length=500)
+
+
+class KycVerify(ApiModel):
+    reason: str | None = Field(None, max_length=500)  # required (>= 5 chars) when overriding the AI check
+
+
+class KycCheckOut(ApiModel):
+    id: uuid.UUID
+    run_no: int
+    trigger: str
+    status: str
+    attempts: int
+    error_message: str | None
+    mode: str | None
+    model: str | None
+    id_type: str | None
+    recommendation: str | None
+    confidence: str | None
+    fast_track: bool
+    reasons: list[dict[str, Any]]
+    checks: list[dict[str, Any]]
+    risk_flags: list[dict[str, Any]]
+    documents: list[dict[str, Any]]
+    customer_message: str | None
+    created_at: datetime
+    completed_at: datetime | None
+
+
+class KycCheckView(ApiModel):
+    customer_id: uuid.UUID
+    kyc_status: str
+    ai_enabled: bool
+    model_configured: bool
+    ocr_enabled: bool
+    latest: KycCheckOut | None
+    latest_completed: KycCheckOut | None
+    ai_outcome: str | None
 
 
 class HistoryOut(ApiModel):

@@ -22,6 +22,14 @@ admin-editable data, not code. **All premiums and rates are synthetic and illust
 | BR-C-02 | KYC can be submitted only with a complete profile (phone, DOB, gender, at least one address) and 1-5 documents. Only the last 4 characters of the ID number are stored. | customer `submit_kyc` |
 | BR-C-03 | KYC status: NOT_SUBMITTED -> PENDING -> VERIFIED / REJECTED; REJECTED may resubmit. Reviewed by UNDERWRITER/ADMIN (`kyc:verify`). | customer `review_kyc` |
 | BR-C-04 | Nominee shares total at most 100%. Max 5 addresses, 8 family members, 1 spouse. | customer service |
+| BR-C-05 | Every KYC submission is checked automatically. The check is **advisory**: only an underwriter/admin verifies or rejects (BR-C-03). *(config KYC_AI_ENABLED)* | customer `kyc_ai/worker.py` |
+| BR-C-06 | Only files owned by the customer and uploaded as category KYC are checked; others are ignored and flagged. | customer `KycChecker._document` |
+| BR-C-07 | Checks: document type = ID type selected; readable and not blurred; whole card visible; passport/driving licence not expired; ID number format (PAN 5 letters + 4 digits + letter with 4th letter P; Aadhaar 12 digits with Verhoeff check digit; passport letter + 7 digits; voter ID; driving licence); Aadhaar masked; last 4 typed = last 4 on the ID; name match >= 67% (initials and order tolerated); date of birth = profile; age 18-100. | customer `kyc_ai/checks.py` |
+| BR-C-08 | Fraud signals are flags, never rejections: the same ID (HMAC fingerprint) or file on another account, PDF made or modified by an editor, tamper signs. A flag means at best NEEDS_REVIEW. | customer `kyc_ai/checks.py` |
+| BR-C-09 | Recommendation guards: customer-fixable problems -> RESUBMIT; any failed hard check -> REJECT (never VERIFY); the AI may be stricter than the rules, never more lenient; AI confidence never above the rule-based confidence; fast track only for VERIFY + HIGH + no flags. No automatic verification. | customer `kyc_ai/recommend.py` |
+| BR-C-10 | Customer-fixable problems (wrong document type, unreadable or blurred, cut off or one side only, expired, unmasked Aadhaar) move KYC to RESUBMISSION_REQUIRED with a message, at most twice per customer *(config KYC_AI_AUTO_RESUBMIT, KYC_AI_MAX_AUTO_RESUBMITS)*. Mismatches and fraud flags go to the underwriter only. | customer `KycChecker._process` |
+| BR-C-11 | The decision records the AI outcome (AGREED, REVIEWED, OVERRIDDEN, NO_AI); deciding against a VERIFY/REJECT/RESUBMIT recommendation needs a reason (>= 5 characters). Customers never see the check. | customer `review_kyc`, `GET /customers/{id}/kyc/check` |
+| BR-C-12 | The check stores results only: never the full ID number, address, photo or document text; ID numbers are used in memory and fingerprinted with a secret key. | customer `KycDoc.summary`, `KycFingerprint` |
 
 ## Products and pricing (BR-Q)
 | ID | Rule | Where |

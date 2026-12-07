@@ -34,6 +34,8 @@ EVENT_CATALOG: dict[str, tuple[str, str, str]] = {
     "KycSubmitted": ("customer.kyc.submitted", "customer", "customer_id"),
     "KycVerified": ("customer.kyc.verified", "customer", "customer_id"),
     "KycRejected": ("customer.kyc.rejected", "customer", "customer_id"),
+    "KycResubmissionRequested": ("customer.kyc.resubmission_requested", "customer", "customer_id"),
+    "KycCheckCompleted": ("customer.kyc.check_completed", "customer", "customer_id"),
     "ProductPublished": ("product.plan.published", "plan", "plan_id"),
     "ProductDeactivated": ("product.plan.deactivated", "plan", "plan_id"),
     "RatingTablePublished": ("product.rating.published", "plan", "plan_id"),

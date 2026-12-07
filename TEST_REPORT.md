@@ -159,3 +159,26 @@ the Document Intelligence client (mock transport).
 
 **Not verified here:** calls to a real Foundry deployment or Azure Document Intelligence (mocked), and `tests/e2e`.
 
+## Addendum 2026-12-04: AI KYC validation (ADR-020)
+
+**Environment:** Linux build sandbox, Python 3.12, PostgreSQL 16, Node 22, with copies of customer-, claims-, policy-,
+document-, assistant-service, `libs/insureflow-common` and both portals. `tests/e2e` was updated but **not run here**.
+
+| Gate | Result |
+|---|---|
+| customer-service tests | **19 passed** (6 existing + 13 new in `test_kyc_ai.py`) |
+| claims, policy, document, assistant, common library | **Pass** after moving document reading to `insureflow_common.docread` |
+| ruff, ruff format, mypy (customer-service), bandit | **Pass** (no findings) |
+| Migration `0002`: upgrade, downgrade to 0001, upgrade, `alembic check` | **Pass**, no drift |
+| Portals: tsc, ESLint, Vitest, Vite build | **Pass** (admin 19 tests, client 25 tests) |
+| `scripts/make_kyc_samples.py` samples through the rules | Expected result for all 8 files |
+
+`test_kyc_ai.py` covers: clean PAN with AI (VERIFY, HIGH, fast track, queue order, AGREED, no full ID number stored),
+wrong document sent back and fixed, auto re-upload limit of two, unmasked Aadhaar and last-4 mismatch with an override
+that needs a reason, expired passport, name and date-of-birth mismatch kept for the underwriter, same ID on another
+account and an edited PDF (flags, guard keeps NEEDS_REVIEW), scans without OCR, blurred photo (low OCR confidence),
+resubmission superseding a queued check and retries when document-service is down, AI switched off and permissions,
+ID format rules (PAN, Aadhaar Verhoeff, passport), name matching, guards, and OCR word confidence.
+
+**Not verified here:** a real Foundry deployment and Azure Document Intelligence (mocked), and `tests/e2e`.
+

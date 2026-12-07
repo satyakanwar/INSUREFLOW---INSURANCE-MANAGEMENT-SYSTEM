@@ -1,6 +1,8 @@
 # InsureFlow - Docker Compose (optional; local Windows development does not need Docker).
 # 1) python scripts/devtool.py init-docker-env   (writes .env for Compose with generated secrets)
 # 2) docker compose up -d --build                 (http://localhost and http://admin.localhost)
+# Azure VM: images are built on your PC and pushed to Azure Container Registry (scripts/release.ps1),
+#           then pulled on the VM (infrastructure/deploy/vm-deploy.sh). See DEPLOYMENT_GUIDE.md.
 # Only Nginx publishes a port. Services, PostgreSQL and RabbitMQ stay on the private network.
 name: insureflow
 
@@ -58,6 +60,7 @@ services:
 
   migrate:
     build: { context: ., dockerfile: infrastructure/docker/migrate.Dockerfile }
+    image: ${REGISTRY:-insureflow}/migrate:${TAG:-latest}
     networks: [backend]
     depends_on: { postgres: { condition: service_healthy } }
     environment:
@@ -78,8 +81,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: auth-service, PACKAGE: auth_service }
+      dockerfile: backend/auth-service/Dockerfile
     image: ${REGISTRY:-insureflow}/auth-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -100,8 +102,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: customer-service, PACKAGE: customer_service }
+      dockerfile: backend/customer-service/Dockerfile
     image: ${REGISTRY:-insureflow}/customer-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -109,13 +110,25 @@ services:
       DATABASE_URL: postgresql+psycopg://customer_svc:${CUSTOMER_DB_PASSWORD:?}@postgres:5432/customer_db
       SERVICE_CLIENT_ID: customer-service
       SERVICE_CLIENT_SECRET: ${CUSTOMER_CLIENT_SECRET:?}
+      # AI KYC validation (ADR-020): reads KYC files via document-service. Empty FOUNDRY_* = rules-only check.
+      DOCUMENT_SERVICE_URL: "http://document-service:8000"
+      KYC_AI_ENABLED: ${KYC_AI_ENABLED:-true}
+      KYC_AI_AUTO_RESUBMIT: ${KYC_AI_AUTO_RESUBMIT:-true}
+      KYC_AI_FINGERPRINT_KEY: ${KYC_AI_FINGERPRINT_KEY:-}
+      FOUNDRY_ENDPOINT: ${CUSTOMER_FOUNDRY_ENDPOINT:-${FOUNDRY_ENDPOINT:-}}
+      FOUNDRY_API_KEY: ${CUSTOMER_FOUNDRY_API_KEY:-${FOUNDRY_API_KEY:-}}
+      FOUNDRY_MODEL_DEPLOYMENT: ${CUSTOMER_FOUNDRY_MODEL_DEPLOYMENT:-${FOUNDRY_MODEL_DEPLOYMENT:-}}
+      FOUNDRY_API_VERSION: ${CUSTOMER_FOUNDRY_API_VERSION:-${FOUNDRY_API_VERSION:-}}
+      FOUNDRY_REASONING_EFFORT: ${FOUNDRY_REASONING_EFFORT:-low}
+      OCR_PROVIDER: ${CUSTOMER_OCR_PROVIDER:-none}
+      AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT: ${AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT:-}
+      AZURE_DOCUMENT_INTELLIGENCE_KEY: ${AZURE_DOCUMENT_INTELLIGENCE_KEY:-}
 
   product-service:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: product-service, PACKAGE: product_service }
+      dockerfile: backend/product-service/Dockerfile
     image: ${REGISTRY:-insureflow}/product-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -128,8 +141,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: quotation-service, PACKAGE: quotation_service }
+      dockerfile: backend/quotation-service/Dockerfile
     image: ${REGISTRY:-insureflow}/quotation-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -144,8 +156,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: policy-service, PACKAGE: policy_service }
+      dockerfile: backend/policy-service/Dockerfile
     image: ${REGISTRY:-insureflow}/policy-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -160,8 +171,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: payment-service, PACKAGE: payment_service }
+      dockerfile: backend/payment-service/Dockerfile
     image: ${REGISTRY:-insureflow}/payment-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -177,8 +187,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: claims-service, PACKAGE: claims_service }
+      dockerfile: backend/claims-service/Dockerfile
     image: ${REGISTRY:-insureflow}/claims-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -210,8 +219,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: document-service, PACKAGE: document_service }
+      dockerfile: backend/document-service/Dockerfile
     image: ${REGISTRY:-insureflow}/document-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -224,6 +232,8 @@ services:
       STORAGE_PROVIDER: "${STORAGE_PROVIDER:-${STORAGE_BACKEND:-local}}"
       LOCAL_STORAGE_DIR: "/app/var/storage"
       AZURE_STORAGE_ACCOUNT_URL: "${AZURE_STORAGE_ACCOUNT_URL:-}"
+      # Prefer the VM's managed identity (account URL only). The connection string is a fallback secret; leave it empty in production.
+      AZURE_STORAGE_CONNECTION_STRING: "${AZURE_STORAGE_CONNECTION_STRING:-}"
       AZURE_STORAGE_CONTAINER_CUSTOMER: "${AZURE_STORAGE_CONTAINER_CUSTOMER:-customer-documents}"
       AZURE_STORAGE_CONTAINER_CLAIMS: "${AZURE_STORAGE_CONTAINER_CLAIMS:-claim-documents}"
       AZURE_STORAGE_CONTAINER_POLICIES: "${AZURE_STORAGE_CONTAINER_POLICIES:-generated-policy-documents}"
@@ -235,8 +245,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: notification-service, PACKAGE: notification_service }
+      dockerfile: backend/notification-service/Dockerfile
     image: ${REGISTRY:-insureflow}/notification-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -251,8 +260,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: audit-service, PACKAGE: audit_service }
+      dockerfile: backend/audit-service/Dockerfile
     image: ${REGISTRY:-insureflow}/audit-service:${TAG:-latest}
     environment:
       <<: *common-env
@@ -265,8 +273,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: assistant-service, PACKAGE: assistant_service }
+      dockerfile: backend/assistant-service/Dockerfile
     image: ${REGISTRY:-insureflow}/assistant-service:${TAG:-latest}
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -326,8 +333,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: infrastructure/docker/service.Dockerfile
-      args: { SERVICE: api-gateway, PACKAGE: api_gateway }
+      dockerfile: backend/api-gateway/Dockerfile
     image: ${REGISTRY:-insureflow}/api-gateway:${TAG:-latest}
     environment:
       <<: *common-env
@@ -348,7 +354,7 @@ services:
       ASSISTANT_URL: http://assistant-service:8000
 
   web:
-    build: { context: ., dockerfile: infrastructure/docker/frontend.Dockerfile }
+    build: { context: ., dockerfile: frontend/Dockerfile }
     image: ${REGISTRY:-insureflow}/web:${TAG:-latest}
     restart: unless-stopped
     networks: [backend]

@@ -1,7 +1,7 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from insureflow_common.db import get_session
@@ -18,8 +18,11 @@ from .schemas import (
     FamilyMemberIn,
     FamilyMemberOut,
     HistoryOut,
+    KycCheckOut,
+    KycCheckView,
     KycReject,
     KycSubmit,
+    KycVerify,
     NomineeIn,
     NomineeOut,
     ProfileUpdate,
@@ -31,6 +34,10 @@ router = APIRouter(prefix="/api/v1/customers", tags=["customers"])
 internal = APIRouter(prefix="/internal", tags=["internal"])
 StaffRead = Annotated[Principal, Depends(require_permissions("customers:read"))]
 KycReviewer = Annotated[Principal, Depends(require_permissions("kyc:verify"))]
+
+
+def ai(request: Request) -> bool:
+    return bool(request.app.state.settings.kyc_ai_enabled)
 
 
 def out(c: Customer) -> CustomerOut:
@@ -114,8 +121,8 @@ def delete_family(member_id: uuid.UUID, p: CustomerPrincipal, db: DB) -> None:
 
 
 @router.post("/me/kyc", response_model=CustomerOut)
-def submit_kyc(body: KycSubmit, p: CustomerPrincipal, db: DB) -> CustomerOut:
-    c = CustomerService(db).submit_kyc(p, body.id_type, body.id_number_last4, body.document_ids)
+def submit_kyc(body: KycSubmit, p: CustomerPrincipal, db: DB, request: Request) -> CustomerOut:
+    c = CustomerService(db, ai(request)).submit_kyc(p, body.id_type, body.id_number_last4, body.document_ids)
     db.commit()
     return out(c)
 
@@ -130,12 +137,15 @@ def search(
     _: StaffRead,
     db: DB,
     q: str | None = None,
-    kyc_status: Annotated[str | None, Query(alias="kycStatus", pattern="^(NOT_SUBMITTED|PENDING|VERIFIED|REJECTED)$")] = None,
+    kyc_status: Annotated[
+        str | None, Query(alias="kycStatus", pattern="^(NOT_SUBMITTED|PENDING|VERIFIED|REJECTED|RESUBMISSION_REQUIRED)$")
+    ] = None,
     active: bool | None = None,
+    fast_track: Annotated[bool | None, Query(alias="fastTrack")] = None,
     page: int = Query(1, ge=1),
     page_size: Annotated[int, Query(alias="pageSize", ge=1, le=100)] = 20,
 ) -> Page[CustomerSummary]:
-    rows, total = CustomerService(db).search(q, kyc_status, active, page, page_size)
+    rows, total = CustomerService(db).search(q, kyc_status, active, page, page_size, fast_track)
     return Page[CustomerSummary](items=[CustomerSummary.model_validate(r) for r in rows], total=total, page=page, page_size=page_size)
 
 
@@ -149,9 +159,34 @@ def customer_history(customer_id: uuid.UUID, _: StaffRead, db: DB) -> list[Histo
     return [HistoryOut.model_validate(h) for h in CustomerService(db).history(customer_id)]
 
 
+@router.get("/{customer_id}/kyc/check", response_model=KycCheckView)
+def kyc_check(customer_id: uuid.UUID, _: KycReviewer, db: DB, request: Request) -> KycCheckView:
+    """The automatic KYC check for the underwriter (ADR-020). Advisory only: the underwriter decides."""
+    c, last, done = CustomerService(db).kyc_check(customer_id)
+    checker = request.app.state.kyc_checker
+    return KycCheckView(
+        customer_id=c.id,
+        kyc_status=c.kyc_status,
+        ai_enabled=ai(request),
+        model_configured=checker is not None and checker.model is not None,
+        ocr_enabled=checker is not None and checker.ocr is not None,
+        latest=KycCheckOut.model_validate(last) if last else None,
+        latest_completed=KycCheckOut.model_validate(done) if done else None,
+        ai_outcome=c.kyc_ai_outcome,
+    )
+
+
+@router.post("/{customer_id}/kyc/check/rerun", response_model=KycCheckOut, status_code=status.HTTP_202_ACCEPTED)
+def rerun_kyc_check(customer_id: uuid.UUID, _: KycReviewer, db: DB, request: Request) -> Any:
+    k = CustomerService(db, ai(request)).rerun_kyc_check(customer_id)
+    db.commit()
+    db.refresh(k)
+    return k
+
+
 @router.post("/{customer_id}/kyc/verify", response_model=CustomerOut)
-def verify_kyc(customer_id: uuid.UUID, actor: KycReviewer, db: DB) -> CustomerOut:
-    c = CustomerService(db).review_kyc(actor, customer_id, True)
+def verify_kyc(customer_id: uuid.UUID, actor: KycReviewer, db: DB, body: KycVerify | None = None) -> CustomerOut:
+    c = CustomerService(db).review_kyc(actor, customer_id, True, body.reason if body else None)
     db.commit()
     return out(c)
 

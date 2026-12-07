@@ -13,8 +13,8 @@ export interface Nominee { id: string; fullName: string; relationship: string; d
 export interface FamilyMember { id: string; fullName: string; relationship: string; dateOfBirth: string; gender?: string | null }
 export interface Customer {
   id: string; email: string; fullName: string; phone: string | null; dateOfBirth: string | null; gender: string | null; occupation: string | null;
-  annualIncomeBand: string | null; isActive: boolean; kycStatus: "NOT_SUBMITTED" | "PENDING" | "VERIFIED" | "REJECTED"; kycIdType: string | null;
-  kycIdLast4: string | null; kycDocumentIds: string[]; kycSubmittedAt: string | null; kycRejectionReason: string | null; profileComplete: boolean;
+  annualIncomeBand: string | null; isActive: boolean; kycStatus: "NOT_SUBMITTED" | "PENDING" | "VERIFIED" | "REJECTED" | "RESUBMISSION_REQUIRED"; kycIdType: string | null;
+  kycIdLast4: string | null; kycDocumentIds: string[]; kycSubmittedAt: string | null; kycRejectionReason: string | null; kycResubmitMessage: string | null; profileComplete: boolean;
   addresses: Address[]; nominees: Nominee[]; familyMembers: FamilyMember[]; createdAt: string;
 }
 export interface CustomerSummary { id: string; email: string; fullName: string; phone: string | null; kycStatus: string; isActive: boolean; createdAt: string }

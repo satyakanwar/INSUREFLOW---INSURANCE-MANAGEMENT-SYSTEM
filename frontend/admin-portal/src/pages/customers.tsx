@@ -2,10 +2,11 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { DocumentList } from "../components/documents";
+import { KYC_REC_TONE, KycCheckPanel } from "../components/kyc-check";
 import { Input, Select, Textarea } from "../components/ui/form";
 import { ConfirmDialog, Modal } from "../components/ui/overlay";
 import { DataTable, Pagination } from "../components/ui/table";
-import { Button, Card, DescriptionList, ErrorState, Loading, PageHeader, StatusBadge } from "../components/ui/ui";
+import { Badge, Button, Card, DescriptionList, ErrorState, Loading, PageHeader, StatusBadge } from "../components/ui/ui";
 import { useAction } from "../lib/actions";
 import { errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -28,7 +29,7 @@ export function CustomersPage() {
       <form className="mb-4 grid gap-3 sm:grid-cols-[1fr_14rem_auto]" onSubmit={(e) => { e.preventDefault(); set({ q }); }}>
         <Input label="Search" placeholder="Name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select label="KYC status" value={kyc} placeholder="Any" onChange={(e) => set({ kycStatus: e.target.value })}
-          options={["NOT_SUBMITTED", "PENDING", "VERIFIED", "REJECTED"].map((v) => ({ value: v, label: label(v) }))} />
+          options={["NOT_SUBMITTED", "PENDING", "RESUBMISSION_REQUIRED", "VERIFIED", "REJECTED"].map((v) => ({ value: v, label: label(v) }))} />
         <div className="flex items-end"><Button type="submit" variant="secondary">Search</Button></div>
       </form>
       {isLoading ? <Loading /> : (
@@ -36,6 +37,9 @@ export function CustomersPage() {
           { header: "Customer", cell: (c) => <><p className="font-medium">{c.fullName}</p><p className="text-xs text-slate-500">{c.email}</p></> },
           { header: "Phone", cell: (c) => c.phone ?? "-" },
           { header: "KYC", cell: (c) => <StatusBadge status={c.kycStatus} /> },
+          { header: "AI check", cell: (c) => c.kycAiRecommendation ? (
+            <span className="flex flex-wrap gap-1"><Badge tone={KYC_REC_TONE[c.kycAiRecommendation]}>{label(c.kycAiRecommendation)}</Badge>
+              {c.kycAiFastTrack && <Badge tone="green">Fast track</Badge>}</span>) : "-" },
           { header: "Account", cell: (c) => <StatusBadge status={c.isActive ? "ACTIVE" : "CANCELLED"} /> },
           { header: "Joined", cell: (c) => date(c.createdAt) },
         ]} />
@@ -53,7 +57,9 @@ export function CustomerDetailPage() {
   const apps = useGet<Page<ApplicationSummary>>(["applications", "customer", id], "/applications", { customerId: id, pageSize: 50 }, { enabled: can(user?.roles, "applications:read") });
   const action = useAction("post", "Updated");
   const [reject, setReject] = useState(false);
+  const [verify, setVerify] = useState(false);
   const [reason, setReason] = useState("");
+  const [verifyNote, setVerifyNote] = useState("");
   const [toggle, setToggle] = useState(false);
   if (isLoading) return <Loading />;
   if (!c) return <ErrorState message={errorMessage(error)} />;
@@ -87,16 +93,27 @@ export function CustomerDetailPage() {
             <p className="flex items-center gap-2">Status <StatusBadge status={c.kycStatus} /></p>
             {c.kycIdType && <p>{label(c.kycIdType)} ending {c.kycIdLast4} · submitted {dateTime(c.kycSubmittedAt)}</p>}
             {c.kycRejectionReason && <p className="text-red-700">Rejected: {c.kycRejectionReason}</p>}
+            {c.kycResubmitMessage && <p className="whitespace-pre-line text-violet-800">{c.kycResubmitMessage}</p>}
             {c.kycDocumentIds.length > 0 && <DocumentList ids={c.kycDocumentIds} />}
-            {c.kycStatus === "PENDING" && can(user?.roles, "kyc:verify") && (
+            {["PENDING", "RESUBMISSION_REQUIRED"].includes(c.kycStatus) && can(user?.roles, "kyc:verify") && (
               <div className="flex gap-2">
-                <Button loading={action.isPending} onClick={() => action.mutate({ path: `/customers/${c.id}/kyc/verify` })}>Verify KYC</Button>
-                <Button variant="secondary" onClick={() => setReject(true)}>Reject</Button>
+                <Button onClick={() => { setVerifyNote(""); setVerify(true); }}>Verify KYC</Button>
+                <Button variant="secondary" onClick={() => { setReason(""); setReject(true); }}>Reject</Button>
               </div>
             )}
           </div>
         </Card>
       </div>
+      {can(user?.roles, "kyc:verify") && (
+        <div className="mt-6">
+          <KycCheckPanel customerId={c.id} canDecide={can(user?.roles, "kyc:verify")}
+            onUseAi={(approve, note) => { if (approve) { setVerifyNote(note); setVerify(true); } else { setReason(note); setReject(true); } }} />
+        </div>
+      )}
+      <Modal open={verify} title="Verify KYC" onClose={() => setVerify(false)} footer={<><Button variant="secondary" onClick={() => setVerify(false)}>Cancel</Button>
+        <Button loading={action.isPending} onClick={() => action.mutate({ path: `/customers/${c.id}/kyc/verify`, body: verifyNote.trim() ? { reason: verifyNote.trim() } : {} }, { onSuccess: () => setVerify(false) })}>Verify KYC</Button></>}>
+        <Textarea label="Note (required if you disagree with the AI check)" value={verifyNote} onChange={(e) => setVerifyNote(e.target.value)} />
+      </Modal>
       <Modal open={reject} title="Reject KYC" onClose={() => setReject(false)} footer={<><Button variant="secondary" onClick={() => setReject(false)}>Cancel</Button>
         <Button variant="danger" disabled={reason.trim().length < 5} loading={action.isPending} onClick={() => action.mutate({ path: `/customers/${c.id}/kyc/reject`, body: { reason } }, { onSuccess: () => setReject(false) })}>Reject KYC</Button></>}>
         <Textarea label="Reason shown to the customer" value={reason} onChange={(e) => setReason(e.target.value)} />

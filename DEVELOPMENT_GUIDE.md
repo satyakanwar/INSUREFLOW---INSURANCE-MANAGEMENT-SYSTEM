@@ -230,6 +230,24 @@ NEED_INFO. The claims officer still makes every decision.
    Leave out the receipt to see the automatic request to the customer.
 6. **Turn it off** with `CLAIM_AI_ENABLED=false` (claims work exactly as before).
 
+### 6b. AI KYC check (ADR-020)
+
+Every KYC submission is checked automatically: customer-service reads the ID through document-service, checks the
+document type, number format, last 4, name, date of birth, expiry and masking, looks for fraud signals, and **recommends**
+VERIFY / NEEDS REVIEW / REJECT. Problems the customer can fix are sent back to them ("Resubmission required").
+An underwriter still verifies or rejects every KYC.
+
+1. **Migrate and install** once: `cd backend\customer-service`, then `..\..\.venv\Scripts\pip install -r requirements.txt`
+   and `..\..\.venv\Scripts\alembic upgrade head`.
+2. **Model:** copy the same `FOUNDRY_*` lines into `backend\customer-service\.env` (without them the check runs on rules only).
+3. **Restart** customer-service and notification-service. The log shows `AI KYC check on (model=microsoft_foundry, ...)`.
+4. **Fake sample IDs:** `.\.venv\Scripts\python scripts\make_kyc_samples.py --name "Your Name" --dob 1988-04-15`
+   (name and date of birth exactly as on the profile). The script's help lists the "last 4" to type for each file.
+5. **Try it:** Client Portal -> Profile & KYC -> submit `1-pan-ok.pdf` as PAN, last 4 `234X`. Admin Portal -> Customers ->
+   the customer -> **AI KYC check** card (VERIFY, Fast track with a model). Then try `8-not-an-id.pdf` to see
+   "Resubmission required" on the customer side.
+6. **Turn it off** with `KYC_AI_ENABLED=false`.
+
 ## 7. Test, lint and type-check
 
 ```powershell

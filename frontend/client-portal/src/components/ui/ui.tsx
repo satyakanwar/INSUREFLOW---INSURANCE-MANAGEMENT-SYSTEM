@@ -61,7 +61,7 @@ const TONES: Record<string, string> = {
 };
 const STATUS_TONE: Record<string, keyof typeof TONES> = {
   ACTIVE: "green", VERIFIED: "green", APPROVED: "green", SUCCEEDED: "green", SETTLED: "green", CONVERTED: "green", GENERATED: "green", PAID: "green", COMPLETED: "green",
-  PENDING: "amber", SUBMITTED: "amber", UNDER_REVIEW: "blue", INFO_REQUESTED: "violet", ADDITIONAL_INFO_REQUIRED: "violet", PENDING_ACTIVATION: "amber",
+  PENDING: "amber", SUBMITTED: "amber", UNDER_REVIEW: "blue", INFO_REQUESTED: "violet", ADDITIONAL_INFO_REQUIRED: "violet", RESUBMISSION_REQUIRED: "violet", PENDING_ACTIVATION: "amber",
   SETTLEMENT_PENDING: "blue", CANCELLATION_REQUESTED: "amber", AWAITING_PAYMENT: "amber", DRAFT: "slate", NOT_SUBMITTED: "slate",
   REJECTED: "red", FAILED: "red", CANCELLED: "red", EXPIRED: "slate", WITHDRAWN: "slate", REFUNDED: "slate", PARTIALLY_REFUNDED: "amber", USED: "slate",
 };

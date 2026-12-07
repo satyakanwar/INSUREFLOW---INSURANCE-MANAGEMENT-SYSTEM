@@ -94,6 +94,9 @@ class System:
             if name == "claims":
                 # AI claim assessment (ADR-019): no real model/OCR in tests; the test runs the worker itself.
                 extra.update(claim_ai_worker_enabled=False, foundry_endpoint="", ocr_provider="none")
+            if name == "customer":
+                # AI KYC validation (ADR-020): same - no real model/OCR, worker driven by the test when needed.
+                extra.update(kyc_ai_worker_enabled=False, foundry_endpoint="", ocr_provider="none")
             settings = test_settings(cfg.Settings, f"{name.upper()}_TEST_DATABASE_URL", **extra)
             db = Database(settings.database_url)
             reset_database(db.engine, dbmod.Base.metadata)
@@ -111,6 +114,8 @@ class System:
                 kwargs["clients"] = {"policy": sc("policy")}
             if name == "claims":
                 kwargs["clients"] = {"policy": sc("policy"), "document": sc("document"), "product": sc("product")}
+            if name == "customer":
+                kwargs["document_client"] = sc("document")
             if name == "document":
                 kwargs["clients"] = {"policy": sc("policy"), "claims": sc("claims")}
             app = main.create_application(settings, **kwargs)
