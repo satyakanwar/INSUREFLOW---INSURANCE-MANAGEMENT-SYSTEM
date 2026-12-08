@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
-from typing import Any
+
 import httpx
 
 log = logging.getLogger("insureflow.docread")
