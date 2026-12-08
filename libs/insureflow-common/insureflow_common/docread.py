@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
-
+from typing import Any
 import httpx
 
 log = logging.getLogger("insureflow.docread")
@@ -214,7 +214,7 @@ def pdf_info(data: bytes) -> dict[str, str]:
     try:
         from pypdf import PdfReader
 
-        meta = PdfReader(io.BytesIO(data), strict=False).metadata or {}
+        meta: Any = PdfReader(io.BytesIO(data), strict=False).metadata or {}
     except Exception:  # noqa: BLE001 - metadata is optional
         return {}
     out = {}
