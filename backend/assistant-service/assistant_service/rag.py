@@ -193,7 +193,7 @@ class HistoryItem:
 
 
 # The chat-model interface lives in the provider-neutral llm package (ADR-018); "Completer" is its older name here.
-Completer = ChatModel
+type Completer = ChatModel
 
 
 class AzureOpenAICompleter:
