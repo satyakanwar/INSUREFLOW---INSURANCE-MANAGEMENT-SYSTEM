@@ -43,7 +43,9 @@ class KnowledgeBase:
         self.refresh_seconds = refresh_seconds
         self.articles: list[Chunk] = []
         self._plans: list[Chunk] = []
-        self._loaded_at = 0.0
+        # None = plans never loaded yet. (Not 0.0: time.monotonic() counts from boot, so on a machine up for less than
+        # refresh_seconds - a fresh CI runner or a just-rebooted VM - "now - 0.0" looked fresh and plans never loaded.)
+        self._loaded_at: float | None = None
         self._lock = threading.Lock()
         self.index = Bm25Index([])
         self._load_articles()
@@ -59,13 +61,16 @@ class KnowledgeBase:
         except KnowledgeSourceError as exc:
             log.warning("Help articles unavailable (%s); keeping %d cached chunks", exc, len(self.articles))
 
+    def _is_fresh(self) -> bool:
+        return self._loaded_at is not None and time.monotonic() - self._loaded_at < self.refresh_seconds
+
     def _refresh_if_stale(self) -> None:
-        if time.monotonic() - self._loaded_at < self.refresh_seconds:
+        if self._is_fresh():
             return
         with self._lock:
-            if time.monotonic() - self._loaded_at < self.refresh_seconds:
+            if self._is_fresh():
                 return
-            if self._loaded_at:  # articles were loaded in __init__; re-read them on later refreshes
+            if self._loaded_at is not None:  # articles were loaded in __init__; re-read them on later refreshes
                 self._load_articles()
             self._loaded_at = time.monotonic()  # also throttles retries while a source is down
             if self.fetch_plans is not None:

@@ -43,6 +43,9 @@ class Lazy:
     def request(self, *args: Any, **kwargs: Any) -> httpx.Response:
         return self.registry[self.name].request(*args, **kwargs)
 
+    def stream(self, *args: Any, **kwargs: Any) -> Any:  # ServiceClient.get_bytes streams file downloads
+        return self.registry[self.name].stream(*args, **kwargs)
+
 
 class PortTransport(httpx.AsyncBaseTransport):
     """Routes the gateway's upstream calls (http://localhost:80xx) to the in-process ASGI apps."""

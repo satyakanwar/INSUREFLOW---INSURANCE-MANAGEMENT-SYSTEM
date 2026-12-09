@@ -90,6 +90,14 @@ def test_knowledge_base_indexes_live_plans(plans: list[dict[str, Any]]) -> None:
     assert hits[0].chunk.source == "plan:FAM-SHIELD"
 
 
+def test_plans_load_on_first_search_even_right_after_boot(plans: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch) -> None:
+    # time.monotonic() counts from boot: on a fresh CI runner or a just-rebooted VM it is smaller than refresh_seconds
+    monkeypatch.setattr("assistant_service.service.time.monotonic", lambda: 12.0)
+    kb = KnowledgeBase(lambda: load_articles(KNOWLEDGE_DIR), lambda: plans, refresh_seconds=300)
+    kb.search("family floater", 3)
+    assert kb.plan_count == 1
+
+
 # ---------- API ----------
 
 
