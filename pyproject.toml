@@ -28,7 +28,7 @@ ignore = [
 [tool.ruff.lint.isort]
 known-first-party = ["insureflow_common", "auth_service", "customer_service", "product_service", "quotation_service", "policy_service",
                      "payment_service", "claims_service", "document_service", "notification_service", "audit_service", "assistant_service",
-                     "api_gateway"]
+                     "agent_service", "api_gateway"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -54,7 +54,7 @@ testpaths = ["libs/insureflow-common/tests", "backend", "tests/e2e"]
 pythonpath = [
   "backend/api-gateway", "backend/auth-service", "backend/customer-service", "backend/product-service", "backend/quotation-service",
   "backend/policy-service", "backend/payment-service", "backend/claims-service", "backend/document-service",
-  "backend/notification-service", "backend/audit-service", "backend/assistant-service",
+  "backend/notification-service", "backend/audit-service", "backend/assistant-service", "backend/agent-service",
 ]
 addopts = "-q --import-mode=importlib -p no:cacheprovider"
 filterwarnings = ["ignore::DeprecationWarning"]

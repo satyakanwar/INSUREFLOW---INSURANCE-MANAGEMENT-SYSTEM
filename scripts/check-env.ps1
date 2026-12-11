@@ -76,7 +76,7 @@ foreach ($p in @(@{Port = 5432; Name = 'PostgreSQL :5432' }, @{Port = 5672; Name
 }
 
 # --- App ports must be FREE (warn only: maybe InsureFlow is already running) ---
-$appPorts = @(5173, 5174) + (8000..8011)
+$appPorts = @(5173, 5174) + (8000..8012)
 $busy = @()
 foreach ($port in $appPorts) {
     $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -85,7 +85,7 @@ foreach ($port in $appPorts) {
         $busy += "$port ($($proc.ProcessName) pid $($conn.OwningProcess))"
     }
 }
-if ($busy.Count -eq 0) { Write-Result 'OK' 'App ports 5173-5174,8000-8011' 'all free' }
+if ($busy.Count -eq 0) { Write-Result 'OK' 'App ports 5173-5174,8000-8012' 'all free' }
 else { Write-Result 'WARN' 'App ports in use' ($busy -join ', ') }
 
 # --- Long paths ---

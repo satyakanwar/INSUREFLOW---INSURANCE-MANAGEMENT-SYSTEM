@@ -12,7 +12,8 @@ $Script:Services = @(
     @{ Name = 'document-service';     Package = 'document_service';     Port = 8008 },
     @{ Name = 'notification-service'; Package = 'notification_service'; Port = 8009 },
     @{ Name = 'audit-service';        Package = 'audit_service';        Port = 8010 },
-    @{ Name = 'assistant-service';    Package = 'assistant_service';    Port = 8011 }
+    @{ Name = 'assistant-service';    Package = 'assistant_service';    Port = 8011 },
+    @{ Name = 'agent-service';        Package = 'agent_service';        Port = 8012 }
 )
 $Script:VenvPython = Join-Path $RepoRoot '.venv\Scripts\python.exe'
 

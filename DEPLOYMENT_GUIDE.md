@@ -100,8 +100,8 @@ Run these from your PC (`az login` first). Replace `<rg>`, `<region>`, `<acr>`, 
 
 - **CI** (`.github/workflows/ci.yml`, already there): on every push and pull request it runs lint, type checks, security checks,
   migrations and all tests, and builds both portals.
-- **CD** (`.github/workflows/docker-publish.yml`): when CI **passes** on `main`, it builds the 14 images (one per microservice
-  plus web and migrate, in parallel) and pushes them to Docker Hub as `<user>/<image>:<7-char commit sha>` and `:latest`.
+- **CD** (`.github/workflows/docker-publish.yml`): when CI **passes** on `main`, it builds the 15 images (one per microservice,
+  including agent-service, plus web and migrate, in parallel) and pushes them to Docker Hub as `<user>/<image>:<7-char commit sha>` and `:latest`.
   A version tag (`git tag v1.0.0 && git push origin v1.0.0`) also pushes `:v1.0.0`. You can also start it by hand:
   Actions → **Docker images** → *Run workflow*.
 
@@ -114,6 +114,30 @@ One-time setup in GitHub → your repository → **Settings → Secrets and vari
 
 Then on the VM, deploying a new version is only: set `TAG=<sha>` (or `latest`) in `.env`, `docker compose pull`, `docker compose up -d`.
 No build on the VM. The application keys stay in the VM's `.env`; GitHub only gets the Docker Hub token.
+
+## 4c. Multi-agent AI service (ADR-021): upgrading an existing VM
+
+The AI agents run in their own container (`agent-service`, image `<user>/agent-service`) with their own database
+(`agent_db`). If it cannot start, every other service still runs. On a VM that was set up before this service existed:
+
+1. **CI image:** `.github/workflows/docker-publish.yml` must build the 15th image. Add this line to the `matrix.include`
+   list (next to `assistant-service`), otherwise `docker compose pull` cannot find `agent-service`:
+   ```yaml
+             - { image: agent-service, dockerfile: backend/agent-service/Dockerfile }
+   ```
+2. **VM `.env`, once** (adds `AGENT_DB_PASSWORD`, `AGENT_CLIENT_SECRET` and the `agent-service` client in
+   `SERVICE_CLIENTS_JSON`; a backup `.env.bak-<time>` is written; nothing else changes):
+   ```bash
+   cd /opt/insureflow && git pull && python3 scripts/devtool.py upgrade-docker-env
+   ```
+3. Deploy as usual (`docker compose pull && docker compose up -d`, or push to `main`). `agent-db-init` creates
+   `agent_db` in the existing database volume, `agent-service` applies its own migrations, and auth-service restarts
+   with the new client list. Check: `curl -s http://127.0.0.1/api/v1/ai/health`.
+4. Optional: the agents use the same `FOUNDRY_*` values as the other services (or `AGENT_FOUNDRY_*` overrides). Without
+   them every agent works rules-only. `DOC_VERIFY_ON_UPLOAD=false` turns off the automatic check after uploads.
+
+Portals: Client Portal → **AI Assistant** (the older knowledge-base page is now **Document Q&A**); Admin Portal →
+**AI Claims Assistant** (claims staff), and an **AI claim analysis** panel on each claim page. Decisions stay manual.
 
 ## 4b. Docker Hub account (once)
 

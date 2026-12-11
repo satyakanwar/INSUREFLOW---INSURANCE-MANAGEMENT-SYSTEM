@@ -12,8 +12,12 @@ and **10 FastAPI microservices** with their own PostgreSQL databases, connected 
 - Staff: underwriting queue, KYC/document verification, product and rating-table management with versions and dated tax, policy and
   cancellation management, payments and refunds, claims assessment and settlement records, user and role management, audit log search/export, dashboard and reports.
 - AI assistant: admins upload insurance PDFs to a knowledge base (Admin Portal > AI Knowledge Base); customers ask questions on the
-  *AI Assistant* page and get answers grounded in those documents with page citations, or a clear "not found" (RAG with Azure OpenAI +
+  *Document Q&A* page and get answers grounded in those documents with page citations, or a clear "not found" (RAG with Azure OpenAI +
   Azure AI Search, or fully local fallbacks). See [RAG_IMPLEMENTATION.md](RAG_IMPLEMENTATION.md).
+- Multi-agent AI (ADR-021, `backend/agent-service`): a LangGraph supervisor routes each request to a Customer Support Agent, a
+  Document Verification Agent and (claims staff only) a Claims Analysis Agent. Client Portal *AI Assistant*; Admin Portal
+  *AI Claims Assistant*. The agents read through the existing APIs with the user's own token and never approve or reject anything.
+  See [backend/agent-service/README.md](backend/agent-service/README.md).
 
 ## Quick start (Windows, no Docker)
 ```powershell

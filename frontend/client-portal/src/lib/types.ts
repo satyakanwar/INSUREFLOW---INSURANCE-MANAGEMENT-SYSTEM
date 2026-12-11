@@ -122,3 +122,30 @@ export interface KnowledgeDocument {
   status: KnowledgeDocumentStatus; errorMessage: string | null; sizeBytes: number; sha256: string; pageCount: number | null; chunkCount: number | null;
   embeddingModel: string | null; uploadedBy: string; createdAt: string; updatedAt: string; indexedAt: string | null;
 }
+
+// Multi-agent AI assistant (agent-service, ADR-021; /api/v1/ai/*). The Supervisor routes each message to the agents it needs.
+export type AiAgent = "supervisor" | "customer_support" | "document_verification" | "claims_analysis";
+export interface AiSource { kind: "document" | "product"; title: string; documentId?: string | null; page?: number | null; planCode?: string | null }
+export interface AiPlanComparisonRow {
+  code: string; name: string; planType: string | null; categoryName: string | null; sumInsuredOptions: number[] | null; minEntryAge: number | null;
+  maxEntryAge: number | null; maxMembers: number | null; policyTermYears: number | null; startingPremiumHint: string | null;
+  coverage: string[]; exclusions: string[]; waitingPeriods: { condition: string; months: number | null }[];
+}
+/** What a customer may see about a check of their own upload (no internal flags, no extracted evidence). */
+export interface CustomerVerification {
+  documentId: string; fileName: string | null; documentStatus: "looks_complete" | "under_review" | "unreadable"; documentTypeLabel: string | null;
+  message: string; missingFields: string[]; problems: string[]; missingDocuments: { key: string; label: string; hint?: string }[]; checkedAt: string;
+}
+export interface AiDocumentChoice { documentId: string; fileName: string | null; category: string | null; uploadedAt: string | null }
+export interface AiData {
+  route?: AiAgent[]; routedBy?: string; planComparison?: AiPlanComparisonRow[]; verification?: CustomerVerification;
+  documentChoices?: AiDocumentChoice[]; errors?: { agent: string; code: string; message: string }[];
+}
+export interface AiChatRequest { message: string; conversationId?: string; documentId?: string }
+export interface AiChatResponse {
+  conversationId: string; messageId: string; agent: AiAgent; route: AiAgent[]; answer: string; verified: boolean; degraded: boolean;
+  sources: AiSource[]; data: AiData; disclaimer: string;
+}
+export interface AiConversationSummary { id: string; title: string; createdAt: string; updatedAt: string }
+export interface AiMessage { id: string; role: "user" | "assistant"; content: string; agent: AiAgent | null; verified: boolean | null; sources: AiSource[]; data: AiData; createdAt: string }
+export interface AiConversationDetail extends AiConversationSummary { messages: AiMessage[] }

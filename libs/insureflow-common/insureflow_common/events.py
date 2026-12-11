@@ -74,6 +74,10 @@ EVENT_CATALOG: dict[str, tuple[str, str, str]] = {
     "DocumentVerified": ("document.document.verified", "document", "document_id"),
     "DocumentRejected": ("document.document.rejected", "document", "document_id"),
     "PolicyDocumentGenerated": ("document.policy_document.generated", "document", "document_id"),
+    # AI agents (ADR-021): automated document check finished (status and type only; no extracted personal data)
+    "DocumentAiVerificationCompleted": ("agent.document_verification.completed", "document", "document_id"),
+    # AI agents (ADR-021): claim analysis for an officer finished (next-step suggestion only; never a decision)
+    "ClaimAiAnalysisCompleted": ("agent.claim_analysis.completed", "claim", "claim_id"),
     # assistant-service knowledge base (ADR-017). Payloads carry metadata only, never document text or chat content.
     "KnowledgeDocumentUploaded": ("assistant.knowledge_document.uploaded", "knowledge_document", "document_id"),
     "KnowledgeDocumentUpdated": ("assistant.knowledge_document.updated", "knowledge_document", "document_id"),

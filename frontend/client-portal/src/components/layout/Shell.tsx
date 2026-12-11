@@ -13,7 +13,8 @@ const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/policies", label: "My policies", icon: "M12 3l8 3v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6z" },
   { to: "/payments", label: "Payments", icon: "M3 7h18v10H3zM3 11h18" },
   { to: "/claims", label: "Claims", icon: "M12 8v5m0 3h.01M5 20h14L12 4z" },
-  { to: "/assistant", label: "AI Assistant", icon: "M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM8.5 12h.01M12 12h.01M15.5 12h.01" },
+  { to: "/ai-assistant", label: "AI Assistant", icon: "M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" },
+  { to: "/assistant", label: "Document Q&A", icon: "M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM8.5 12h.01M12 12h.01M15.5 12h.01" },
   { to: "/profile", label: "Profile & KYC", icon: "M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 0114 0" },
 ];
 

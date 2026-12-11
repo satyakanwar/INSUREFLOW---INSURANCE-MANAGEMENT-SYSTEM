@@ -20,5 +20,6 @@
 - ADR-018: Microsoft Foundry LLM layer (gpt-oss-20b) and shared Azure Blob Storage adapters
 - ADR-019: AI claim assessment inside claims-service (the AI proposes, a claims officer decides)
 - ADR-020: AI KYC validation inside customer-service (the AI checks, an underwriter decides)
+- ADR-021: Multi-agent AI service with a LangGraph supervisor (agents explain and check, people decide)
 
 Add new decisions as `NNN-title.md` (context, decision, consequences). Never rewrite an accepted ADR; supersede it.

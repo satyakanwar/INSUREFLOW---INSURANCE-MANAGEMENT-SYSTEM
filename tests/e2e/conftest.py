@@ -19,7 +19,8 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[2]
 SERVICES = ["auth", "customer", "product", "quotation", "policy", "payment", "claims", "document", "notification", "audit"]
 PORTS = {name: 8001 + i for i, name in enumerate(SERVICES)}
-for name in [*SERVICES, "api"]:
+AGENT_PORT = 8012  # multi-agent AI (ADR-021). assistant-service (8011) is not part of this harness: the agents fall back.
+for name in [*SERVICES, "agent", "api"]:
     sys.path.insert(0, str(ROOT / "backend" / (f"{name}-service" if name != "api" else "api-gateway")))
 
 from cryptography.hazmat.primitives import serialization
@@ -45,6 +46,22 @@ class Lazy:
 
     def stream(self, *args: Any, **kwargs: Any) -> Any:  # ServiceClient.get_bytes streams file downloads
         return self.registry[self.name].stream(*args, **kwargs)
+
+
+class SyncPortTransport(httpx.BaseTransport):
+    """agent-service's tool calls (sync httpx, http://localhost:80xx) to the in-process TestClients. A port with no
+    service behind it (8011, assistant) fails like a stopped service."""
+
+    def __init__(self, registry: dict[str, TestClient]) -> None:
+        self.registry = registry
+        self.names = {port: name for name, port in PORTS.items()}
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        name = self.names.get(request.url.port or 0)
+        if name is None or name not in self.registry:
+            raise httpx.ConnectError("service not running", request=request)
+        r = self.registry[name].request(request.method, request.url.raw_path.decode(), content=request.read(), headers=request.headers)
+        return httpx.Response(r.status_code, headers=r.headers, content=r.content)
 
 
 class PortTransport(httpx.AsyncBaseTransport):
@@ -131,6 +148,44 @@ class System:
                     f"{name}.events", handlers.binding_keys(), lambda msg, d=db_, p=processed, h=handlers: process_event(d, p, h, msg)
                 )
 
+        # agent-service: real app on agent_db_test, calling the services above with the caller's own token.
+        agent_cfg = importlib.import_module("agent_service.config")
+        agent_db_mod = importlib.import_module("agent_service.db")
+        agent_main = importlib.import_module("agent_service.main")
+        urls = {f"{n}_url": f"http://localhost:{PORTS[n]}" for n in ("product", "document", "claims", "customer", "policy")}
+        agent_settings = test_settings(
+            agent_cfg.Settings,
+            "AGENT_TEST_DATABASE_URL",
+            assistant_url="http://localhost:8011",
+            foundry_endpoint="",
+            foundry_model_deployment="",
+            azure_openai_endpoint="",
+            ocr_provider="none",
+            doc_verify_on_upload=True,
+            **urls,
+        )
+        agent_db = Database(agent_settings.database_url)
+        reset_database(agent_db.engine, agent_db_mod.Base.metadata)
+        self.dbs["agent"], self.infra["agent"] = agent_db, agent_db_mod.INFRA
+        agent_app = agent_main.create_application(
+            agent_settings,
+            db=agent_db,
+            bus=self.broker,
+            verifier=self.verifier,
+            transport=SyncPortTransport(self.clients),
+            chat_model=None,
+            ocr=None,
+            service_token=svc_token,
+        )
+        self.apps["agent"] = agent_app
+        self.clients["agent"] = TestClient(agent_app)
+        agent_handlers = agent_app.state.handlers
+        self.broker.subscribe(
+            "agent.events",
+            agent_handlers.binding_keys(),
+            lambda msg, d=agent_db, p=agent_db_mod.INFRA[1], h=agent_handlers: process_event(d, p, h, msg),
+        )
+
         from api_gateway.config import Settings as GwSettings
         from api_gateway.main import create_application as gateway
 
@@ -139,12 +194,13 @@ class System:
             cors_origins="",
             rate_limit_per_minute=10_000,
             auth_rate_limit_per_minute=1_000,  # type: ignore[call-arg]
+            agent_url=f"http://localhost:{AGENT_PORT}",
             **{f"{n}_url": f"http://localhost:{p}" for n, p in PORTS.items()},
         )
         self.gateway_app = gateway(
             gw_settings,
             verifier=self.verifier,
-            transport=PortTransport({PORTS[n]: self.apps[n] for n in SERVICES}),
+            transport=PortTransport({**{PORTS[n]: self.apps[n] for n in SERVICES}, AGENT_PORT: self.apps["agent"]}),
             token_provider=svc_token,
         )
 
@@ -152,7 +208,7 @@ class System:
         """Relay every outbox and deliver until the system is quiet. Returns messages delivered."""
         total = 0
         for _ in range(rounds):
-            published = sum(publish_pending(self.dbs[n], self.infra[n][0], self.broker) for n in SERVICES)
+            published = sum(publish_pending(self.dbs[n], self.infra[n][0], self.broker) for n in [*SERVICES, "agent"])
             delivered = self.broker.deliver_all()
             total += delivered
             if not published and not delivered:

@@ -13,6 +13,7 @@ const NAV: { to: string; label: string; perm?: string; icon: string }[] = [
   { to: "/policies", label: "Policies", perm: "policies:read", icon: "M12 3l8 3v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6z" },
   { to: "/payments", label: "Payments", perm: "payments:read", icon: "M3 7h18v10H3zM3 11h18" },
   { to: "/claims", label: "Claims", perm: "claims:read", icon: "M12 8v5m0 3h.01M5 20h14L12 4z" },
+  { to: "/ai-claims", label: "AI Claims Assistant", perm: "claims:read", icon: "M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" },
   { to: "/documents", label: "Documents", perm: "documents:read", icon: "M7 3h7l5 5v13H7zM14 3v5h5" },
   { to: "/assistant", label: "AI Knowledge Assistant", icon: "M8 10h8M8 14h5M21 12c0 4.4-4 8-9 8a9.9 9.9 0 01-4-.8L3 20l1.4-3.7A7.6 7.6 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z" },
   { to: "/knowledge-base", label: "AI Knowledge Base", perm: "knowledge:manage", icon: "M4 5a2 2 0 012-2h12v16H6a2 2 0 00-2 2zm0 0v16M8 7h6M8 11h6" },

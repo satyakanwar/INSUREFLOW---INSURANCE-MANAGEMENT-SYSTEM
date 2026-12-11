@@ -1,0 +1,13 @@
+-e ../../libs/insureflow-common
+fastapi>=0.115,<1
+uvicorn[standard]>=0.32
+pydantic>=2.9,<3
+pydantic-settings>=2.6
+sqlalchemy>=2.0.36,<3
+alembic>=1.14
+psycopg[binary]>=3.2
+pika>=1.3
+httpx>=0.27
+pyjwt[crypto]>=2.9
+pypdf>=5.1,<7
+langgraph>=1.3,<2  # Supervisor workflow (no LangChain model wrappers; LLM calls use insureflow_common.llm)

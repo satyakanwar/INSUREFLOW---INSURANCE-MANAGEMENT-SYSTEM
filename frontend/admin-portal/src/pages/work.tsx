@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
+import { ClaimAiAnalysisPanel } from "../components/claim-ai-analysis";
 import { ClaimAssessmentPanel } from "../components/claim-assessment";
 import { DocumentList } from "../components/documents";
 import { Checkbox, Input, Select, Textarea } from "../components/ui/form";
@@ -348,6 +349,7 @@ export function ClaimDetailPage() {
           </Card>
           <ClaimAssessmentPanel claimId={c.id} canDecide={c.status === "UNDER_REVIEW" && !!canDecide} canRerun={reviewable && can(user?.roles, "claims:decide")}
             onUseAi={(decision, aiAmount, aiNote) => { setNote(aiNote); if (decision === "REJECT") setModal("reject"); else { setAmount(aiAmount ?? c.claimedAmount); setModal("approve"); } }} />
+          <ClaimAiAnalysisPanel claimId={c.id} />
           <Card title="Policy at submission">
             <DescriptionList items={Object.entries(c.policySnapshot).map(([k, v]) => [label(k.replace(/([A-Z])/g, "_$1")), String(v ?? "-")] as [string, string])} />
             <Link className="mt-3 inline-block text-sm text-brand-700" to={`/policies/${c.policyId}`}>Open policy</Link>

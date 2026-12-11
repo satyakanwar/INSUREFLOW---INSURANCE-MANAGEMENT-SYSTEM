@@ -166,3 +166,18 @@ export interface KycCheckView {
   customerId: string; kycStatus: string; aiEnabled: boolean; modelConfigured: boolean; ocrEnabled: boolean;
   latest: KycCheck | null; latestCompleted: KycCheck | null; aiOutcome: "AGREED" | "REVIEWED" | "OVERRIDDEN" | "NO_AI" | null;
 }
+
+// AI Claims Assistant (agent-service Claims Analysis Agent, ADR-021; /api/v1/ai/claims/*). Advisory only: never decides.
+export type AiNextStep = "request_additional_information" | "further_investigation" | "human_review";
+export interface AiClaimIssue { code: string; message: string; source: string; severity: "high" | "medium" | "low" }
+export interface AiClaimDocument { documentId: string; fileName: string | null; documentType: string | null; status: "no_issues_found" | "review_required" | "unreadable"; missingFields: string[]; findings: string[] }
+export interface AiClaimAnalysis {
+  claimId: string; claimNo: string | null; claimStatus: string | null; claimSummary: string;
+  coverageStatus: "within_policy_terms" | "requires_verification" | "outside_policy_terms";
+  coverageChecks: { code: string; result: "pass" | "fail" | "verify"; detail: string }[];
+  documentsStatus: string; documents: AiClaimDocument[]; missingDocuments: { key: string; label: string; hint?: string }[];
+  identifiedIssues: AiClaimIssue[]; recommendation: AiNextStep; recommendationText: string; confidence: number; confidenceNote: string;
+  assessmentReference: { recommendation: string | null; recommendedAmount: Money | null; confidence: number | null; officerOutcome: string | null; note: string } | null;
+  explanation: string[]; notes: string[]; decisionNote: string; analysedAt?: string;
+}
+export interface AiClaimAnalysisResponse { agent: string; answer: string; analysis: AiClaimAnalysis; disclaimer: string }

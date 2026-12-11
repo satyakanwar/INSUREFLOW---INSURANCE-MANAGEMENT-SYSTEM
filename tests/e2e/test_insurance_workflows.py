@@ -322,3 +322,106 @@ def test_10_audit_trail_and_dashboard(gw: TestClient, system: System) -> None:
     assert dash["auth"]["customers"] == 2
     assert dash["policy"]["totalPolicies"] == 1 and dash["claims"]["approvedClaims"] == 1
     assert dash["payment"]["byStatus"]["SUCCEEDED"] == 1 and dash["audit"]["records"] > 20
+
+
+# ---------------------------------------------------------------- multi-agent AI (ADR-021) through the gateway
+
+
+def text_pdf(lines: list[str]) -> bytes:
+    """A small readable PDF (one text line per entry)."""
+    ops = "\n".join(["BT", "/F1 11 Tf", "14 TL", "50 800 Td", *[f"({x}) Tj T*" for x in lines], "ET"]).encode("latin-1")
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(ops)).encode() + b" >>\nstream\n" + ops + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+REPORT = ["Sunrise Diagnostics, Bengaluru", "LABORATORY REPORT", "Patient Name: Priya Sharma", "Report Date: 02/12/2026", "Test: CBC"]
+
+
+def test_11_ai_assistant_for_customers(gw: TestClient, system: System) -> None:
+    health = gw.get("/api/v1/ai/health")  # public
+    assert health.status_code == 200 and health.json()["agents"]["supervisor"] == "ready"
+    c = H(S["cust"])
+    # assistant-service is not running in this harness: the support agent says so instead of guessing
+    r = gw.post("/api/v1/ai/chat", json={"message": "What does my health insurance cover?"}, headers=c)
+    assert r.status_code == 200, r.text
+    assert r.json()["route"] == ["customer_support"] and r.json()["degraded"] is True and r.json()["verified"] is False
+
+    up = gw.post(
+        "/api/v1/documents",
+        files={"file": ("lab-report.pdf", text_pdf(REPORT), "application/pdf")},
+        data={"category": "MEDICAL"},
+        headers=c,
+    )
+    assert up.status_code == 201, up.text
+    S["lab_doc"] = up.json()["id"]
+    r = gw.post("/api/v1/ai/chat", json={"message": "Please check my uploaded report", "documentId": S["lab_doc"]}, headers=c)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["route"] == ["document_verification"]
+    v = body["data"]["verification"]
+    assert v["documentStatus"] in ("looks_complete", "under_review") and "reviewFlags" not in v and "extractedInformation" not in v
+    assert gw.get(f"/api/v1/documents/{S['lab_doc']}", headers=c).json()["status"] == "PENDING"  # the AI never verifies
+
+    other = H(login(gw, "vikram.e2e@example.com", "Secure12345"))
+    assert gw.post("/api/v1/ai/chat", json={"message": "check this document", "documentId": S["lab_doc"]}, headers=other).status_code == 404
+    assert gw.post("/api/v1/ai/claims/analyze", json={"claimId": str(uuid.uuid4())}, headers=c).status_code == 403  # gateway: staff only
+    asks = gw.post("/api/v1/ai/chat", json={"message": "Analyze my submitted insurance claim"}, headers=c).json()
+    assert "claims_analysis" not in asks["route"] and "analysis" not in asks["data"]
+
+
+def test_12_ai_claims_assistant_for_officers(gw: TestClient, system: System) -> None:
+    o = H(S["officer"])
+    claim = gw.get("/api/v1/claims", headers=H(S["cust"])).json()["items"][0]
+    before = gw.get(f"/api/v1/claims/{claim['id']}", headers=o).json()
+    r = gw.post("/api/v1/ai/chat", json={"message": f"Analyse claim {claim['claimNo']}"}, headers=o)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["route"] == ["document_verification", "claims_analysis"]
+    assert len(body["data"]["verifications"]) == 1  # the bill attached when the claim was filed (claim documentIds)
+    a = body["data"]["analysis"]
+    assert a["claimId"] == claim["id"] and a["recommendation"] in (
+        "request_additional_information",
+        "further_investigation",
+        "human_review",
+    )
+    assert "does not approve or reject" in a["decisionNote"]
+    assert {c["code"] for c in a["coverageChecks"]} >= {"POLICY_ACTIVE", "IN_POLICY_PERIOD", "MEMBER_COVERED"}
+    after = gw.get(f"/api/v1/claims/{claim['id']}", headers=o).json()
+    assert after["status"] == before["status"] and after["approvedAmount"] == before["approvedAmount"]  # nothing changed
+
+    direct = gw.post("/api/v1/ai/claims/analyze", json={"claimId": claim["id"]}, headers=o)
+    assert direct.status_code == 200 and gw.get(f"/api/v1/ai/claims/{claim['id']}/analysis", headers=o).status_code == 200
+    assert gw.post("/api/v1/ai/claims/analyze", json={"claimId": claim["id"]}, headers=H(S["uw"])).status_code == 403  # no claims:read
+
+    system.pump()
+    types = set(gw.get("/api/v1/audit-records/event-types", headers=H(S["admin"])).json())
+    assert {"ClaimAiAnalysisCompleted", "DocumentAiVerificationCompleted"} <= types
+
+
+def test_13_uploads_are_checked_automatically(gw: TestClient, system: System) -> None:
+    c = H(S["cust"])
+    second = [*REPORT[:3], "Report Date: 05/12/2026", "Test: Lipid profile"]  # a different file (duplicates are refused)
+    up = gw.post(
+        "/api/v1/documents", files={"file": ("report-2.pdf", text_pdf(second), "application/pdf")}, data={"category": "MEDICAL"}, headers=c
+    )
+    assert up.status_code == 201, up.text
+    doc = up.json()["id"]
+    system.pump()  # DocumentUploaded -> agent-service queues a check
+    assert system.apps["agent"].state.verification_worker.run_until_idle() >= 1
+    staff_view = gw.get(f"/api/v1/ai/documents/{doc}/verification", headers=H(S["admin"])).json()["verification"]
+    assert staff_view["trigger"] == "UPLOAD" and staff_view["documentType"] == "INVESTIGATION_REPORT"
+    mine = gw.get(f"/api/v1/ai/documents/{doc}/verification", headers=c).json()["verification"]
+    assert "trigger" not in mine and "reviewFlags" not in mine

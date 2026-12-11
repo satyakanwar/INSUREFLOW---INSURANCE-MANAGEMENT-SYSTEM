@@ -1,0 +1,1 @@
+python scripts\make_ai_test_docs.py --patient "Ravi Kumar" --hospital "Sunrise Hospital, Bengaluru" --amount 84600 --admitted 2026-12-10 --discharged 2026-12-10

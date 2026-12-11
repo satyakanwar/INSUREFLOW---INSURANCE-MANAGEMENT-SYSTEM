@@ -5,6 +5,7 @@ import { Shell } from "./components/layout/Shell";
 import { Loading } from "./components/ui/ui";
 import { useAuth } from "./lib/auth";
 import { can } from "./lib/permissions";
+import { AiClaimsPage } from "./pages/ai-claims";
 import { AccountPage, AuditPage, DocumentsPage, ReportsPage, UsersPage } from "./pages/admin";
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage } from "./pages/auth";
 import { CustomerDetailPage, CustomersPage } from "./pages/customers";
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="payments" element={<Guard perm="payments:read"><PaymentsPage /></Guard>} />
         <Route path="claims" element={<Guard perm="claims:read"><ClaimsPage /></Guard>} />
         <Route path="claims/:id" element={<Guard perm="claims:read"><ClaimDetailPage /></Guard>} />
+        <Route path="ai-claims" element={<Guard perm="claims:read"><AiClaimsPage /></Guard>} />
         <Route path="documents" element={<Guard perm="documents:read"><DocumentsPage /></Guard>} />
         <Route path="assistant" element={<KnowledgeAssistantPage />} />
         <Route path="knowledge-base" element={<Guard perm="knowledge:manage"><KnowledgeBasePage /></Guard>} />

@@ -40,6 +40,7 @@ jobs:
           - { image: notification-service, dockerfile: backend/notification-service/Dockerfile }
           - { image: audit-service, dockerfile: backend/audit-service/Dockerfile }
           - { image: assistant-service, dockerfile: backend/assistant-service/Dockerfile }
+          - { image: agent-service, dockerfile: backend/agent-service/Dockerfile }
           - { image: api-gateway, dockerfile: backend/api-gateway/Dockerfile }
           - { image: web, dockerfile: frontend/Dockerfile }
           - { image: migrate, dockerfile: infrastructure/docker/migrate.Dockerfile }

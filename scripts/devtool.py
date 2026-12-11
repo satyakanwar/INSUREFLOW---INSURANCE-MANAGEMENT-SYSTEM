@@ -7,6 +7,7 @@ python scripts/devtool.py migrate             # alembic upgrade head for every s
 python scripts/devtool.py seed                # synthetic plans + demo users
 python scripts/devtool.py check               # verify databases, RabbitMQ, keys
 python scripts/devtool.py services            # print service table
+python scripts/devtool.py upgrade-docker-env  # add settings new services need to an existing Compose .env (keeps the rest)
 """
 
 from __future__ import annotations
@@ -17,8 +18,10 @@ import getpass
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +42,8 @@ SERVICES: list[tuple[str, str, int, str, str]] = [
     ("audit-service", "audit_service", 8010, "audit_db", "audit_svc"),
     # Knowledge-base documents, chunks and conversations (ADR-017; it was stateless before)
     ("assistant-service", "assistant_service", 8011, "assistant_db", "assistant_svc"),
+    # Multi-agent AI: conversations and agent run log (ADR-021)
+    ("agent-service", "agent_service", 8012, "agent_db", "agent_svc"),
 ]
 GATEWAY = ("api-gateway", "api_gateway", 8000)
 # Stateless services: no database, no service client. Still get a .env from .env.example.
@@ -274,6 +279,67 @@ def cmd_init_docker_env(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_upgrade_docker_env(args: argparse.Namespace) -> int:
+    """Add what newer services need to an EXISTING Compose .env (e.g. agent-service, ADR-021).
+
+    Never changes or removes an existing line: it only appends missing <SERVICE>_DB_PASSWORD / _CLIENT_SECRET values
+    and adds missing clients to SERVICE_CLIENTS_JSON (existing clients and secrets are kept). A backup is written first.
+    Prints only the names of what it adds, never the values.
+    """
+    target = ROOT / ".env"
+    if not target.exists():
+        print(".env not found. For a new installation run: python scripts/devtool.py init-docker-env")
+        return 1
+    sec = _secrets()
+    lines = target.read_text(encoding="utf-8").splitlines()
+    values: dict[str, str] = {}
+    for line in lines:
+        if "=" in line and not line.lstrip().startswith("#"):
+            k, v = line.split("=", 1)
+            values[k.strip()] = v
+    appended: list[str] = []
+    for name, *_ in SERVICES:
+        short = name.replace("-service", "").upper()
+        for key, value in ((f"{short}_DB_PASSWORD", sec[f"db:{name}"]), (f"{short}_CLIENT_SECRET", sec[f"client:{name}"])):
+            if key not in values:
+                appended.append(f"{key}={value}")
+                values[key] = value
+    added_clients: list[str] = []
+    for i in range(len(lines) - 1, -1, -1):  # the last SERVICE_CLIENTS_JSON line is the one Compose uses
+        if lines[i].startswith("SERVICE_CLIENTS_JSON="):
+            try:
+                clients = json.loads(lines[i].split("=", 1)[1])
+            except json.JSONDecodeError:
+                print("SERVICE_CLIENTS_JSON in .env is not valid JSON; fix it by hand. Nothing was changed.")
+                return 1
+            for name, *_ in SERVICES:
+                if name not in clients:
+                    clients[name] = values[f"{name.replace('-service', '').upper()}_CLIENT_SECRET"]
+                    added_clients.append(name)
+            lines[i] = f"SERVICE_CLIENTS_JSON={json.dumps(clients, separators=(',', ':'))}"
+            break
+    if not appended and not added_clients:
+        print(".env is up to date; nothing to add.")
+        return 0
+    if args.dry_run:
+        print("Would add:", ", ".join([a.split("=", 1)[0] for a in appended] + [f"SERVICE_CLIENTS_JSON[{c}]" for c in added_clients]))
+        return 0
+    backup = target.with_name(f".env.bak-{datetime.now():%Y%m%d%H%M%S}")
+    shutil.copy2(target, backup)
+    if appended:
+        lines += ["", f"# Added by devtool upgrade-docker-env on {datetime.now():%Y-%m-%d}", *appended]
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    with contextlib.suppress(OSError):
+        os.chmod(target, 0o600)
+        os.chmod(backup, 0o600)
+    for a in appended:
+        print(f"added {a.split('=', 1)[0]}")
+    for c in added_clients:
+        print(f"added service client {c} to SERVICE_CLIENTS_JSON")
+    print(f"backup: {backup.name}. Now run: docker compose up -d   (auth-service restarts with the new client list)")
+    return 0
+
+
 def cmd_services(args: argparse.Namespace) -> int:
     print(f"{GATEWAY[0]:<22} {GATEWAY[1]:<22} {GATEWAY[2]}")
     for name, pkg, port, db, _ in SERVICES:
@@ -300,6 +366,8 @@ def main() -> int:
     d.add_argument("--force", action="store_true")
     d.add_argument("--client-host", help="production client portal host, e.g. app.example.com (sets APP_ENV=prod, https)")
     d.add_argument("--admin-host", help="production admin portal host (default admin.<domain of --client-host>)")
+    u = sub.add_parser("upgrade-docker-env")
+    u.add_argument("--dry-run", action="store_true", help="only list what would be added")
     args = p.parse_args()
     return {
         "init-env": cmd_init_env,
@@ -309,6 +377,7 @@ def main() -> int:
         "check": cmd_check,
         "services": cmd_services,
         "init-docker-env": cmd_init_docker_env,
+        "upgrade-docker-env": cmd_upgrade_docker_env,
     }[args.cmd](args)
 
 

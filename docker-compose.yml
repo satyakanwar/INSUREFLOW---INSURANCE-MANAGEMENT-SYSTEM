@@ -40,6 +40,7 @@ services:
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
       AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?}
       ASSISTANT_DB_PASSWORD: ${ASSISTANT_DB_PASSWORD:?}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-}  # optional: older .env files may not have it yet (see agent-db-init)
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
@@ -329,6 +330,72 @@ services:
       AZURE_DOCUMENT_INTELLIGENCE_KEY: ${AZURE_DOCUMENT_INTELLIGENCE_KEY:-}
     volumes: ["knowledge:/app/var/storage/knowledge"]
 
+  # ---- Multi-agent AI (ADR-021). Added on its own: if it is not configured or fails, every other service still runs.
+  # Creates agent_db / agent_svc in an EXISTING database volume (postgres-init.sh only runs on a brand-new volume).
+  # Idempotent: never changes existing roles, databases or passwords.
+  agent-db-init:
+    image: postgres:17
+    networks: [backend]
+    restart: "no"
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-}
+    volumes: ["./infrastructure/docker/agent-db-init.sh:/agent-db-init.sh:ro"]
+    entrypoint: ["sh", "/agent-db-init.sh"]
+
+  agent-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: backend/agent-service/Dockerfile
+    image: ${REGISTRY:-insureflow}/agent-service:${TAG:-latest}
+    depends_on:
+      agent-db-init: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      assistant-service: { condition: service_started }
+    environment:
+      <<: *common-env
+      SERVICE_NAME: agent-service
+      DATABASE_URL: postgresql+psycopg://agent_svc:${AGENT_DB_PASSWORD:-}@postgres:5432/agent_db
+      SERVICE_CLIENT_ID: agent-service  # automatic checks of new uploads (needs agent-service in SERVICE_CLIENTS_JSON)
+      SERVICE_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:-}
+      ASSISTANT_URL: http://assistant-service:8000
+      PRODUCT_URL: http://product-service:8000
+      DOCUMENT_URL: http://document-service:8000
+      CLAIMS_URL: http://claims-service:8000
+      CUSTOMER_URL: http://customer-service:8000
+      POLICY_URL: http://policy-service:8000
+      # Same Foundry / Azure OpenAI deployment as the other services; empty = rules-only agents (everything still works).
+      FOUNDRY_ENDPOINT: ${AGENT_FOUNDRY_ENDPOINT:-${FOUNDRY_ENDPOINT:-}}
+      FOUNDRY_API_KEY: ${AGENT_FOUNDRY_API_KEY:-${FOUNDRY_API_KEY:-}}
+      FOUNDRY_MODEL_DEPLOYMENT: ${AGENT_FOUNDRY_MODEL_DEPLOYMENT:-${FOUNDRY_MODEL_DEPLOYMENT:-}}
+      FOUNDRY_API_VERSION: ${AGENT_FOUNDRY_API_VERSION:-${FOUNDRY_API_VERSION:-}}
+      FOUNDRY_ENDPOINT_TYPE: ${FOUNDRY_ENDPOINT_TYPE:-auto}
+      FOUNDRY_API_STYLE: ${FOUNDRY_API_STYLE:-auto}
+      FOUNDRY_AUTH_TYPE: ${FOUNDRY_AUTH_TYPE:-auto}
+      FOUNDRY_REQUEST_MODEL: ${FOUNDRY_REQUEST_MODEL:-}
+      FOUNDRY_REASONING_EFFORT: ${FOUNDRY_REASONING_EFFORT:-low}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-}
+      AZURE_OPENAI_CHAT_DEPLOYMENT: ${AZURE_OPENAI_CHAT_DEPLOYMENT:-}
+      OCR_PROVIDER: ${AGENT_OCR_PROVIDER:-${OCR_PROVIDER:-none}}
+      AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT: ${AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT:-}
+      AZURE_DOCUMENT_INTELLIGENCE_KEY: ${AZURE_DOCUMENT_INTELLIGENCE_KEY:-}
+      DOC_VERIFY_ON_UPLOAD: ${DOC_VERIFY_ON_UPLOAD:-true}
+      LANGSMITH_TRACING: "false"  # LangGraph: never send traces to a third party
+    # Migrates its own database first, so a problem here can never stop the shared "migrate" step.
+    command: ["sh", "-c", "python -m alembic upgrade head && exec uvicorn agent_service.main:create_application --factory --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2).status==200 else 1)"]
+      interval: 15s
+      timeout: 3s
+      start_period: 30s
+      retries: 5
+
   api-gateway:
     <<: *service
     build:
@@ -352,6 +419,7 @@ services:
       NOTIFICATION_URL: http://notification-service:8000
       AUDIT_URL: http://audit-service:8000
       ASSISTANT_URL: http://assistant-service:8000
+      AGENT_URL: http://agent-service:8000
 
   web:
     build: { context: ., dockerfile: frontend/Dockerfile }

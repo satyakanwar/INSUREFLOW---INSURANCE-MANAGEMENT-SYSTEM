@@ -1,5 +1,6 @@
 import uuid
 
+import pytest
 from fastapi.testclient import TestClient
 
 from insureflow_common.testing import TokenFactory
@@ -104,3 +105,43 @@ def test_knowledge_document_listing_uses_the_general_limit(client: TestClient, t
     codes = [client.get("/api/v1/assistant/documents", headers=admin).status_code for _ in range(5)]
     assert codes == [200] * 5
     assert client.post("/api/v1/assistant/ask", json={"question": "still allowed"}).status_code == 200
+
+
+# ---------------------------------------------------------------- AI agent service (ADR-021)
+
+
+def test_ai_agent_routes_need_a_token_and_reach_the_agent_service(client: TestClient, tokens: TokenFactory) -> None:
+    assert client.post("/api/v1/ai/chat", json={"message": "hello"}).status_code == 401
+    assert client.get("/api/v1/ai/conversations").status_code == 401
+    r = client.post("/api/v1/ai/chat", json={"message": "What is covered?"}, headers=h(tokens.customer(uuid.uuid4())))
+    assert r.status_code == 200 and r.json()["port"] == 8012 and r.json()["path"] == "/api/v1/ai/chat"
+
+
+def test_ai_health_is_public(client: TestClient) -> None:
+    r = client.get("/api/v1/ai/health")
+    assert r.status_code == 200 and r.json()["port"] == 8012
+
+
+def test_claim_analysis_is_staff_only_at_the_gateway(client: TestClient, tokens: TokenFactory, upstreams: Upstreams) -> None:
+    customer = h(tokens.customer(uuid.uuid4()))
+    assert client.post("/api/v1/ai/claims/analyze", json={"claimId": str(uuid.uuid4())}, headers=customer).status_code == 403
+    assert client.get(f"/api/v1/ai/claims/{uuid.uuid4()}/analysis", headers=customer).status_code == 403
+    assert not [c for c in upstreams.calls if c.url.path.startswith("/api/v1/ai/claims")]  # never forwarded
+    officer = h(tokens.staff(uuid.uuid4(), "CLAIMS_OFFICER"))
+    assert client.post("/api/v1/ai/claims/analyze", json={"claimId": str(uuid.uuid4())}, headers=officer).status_code == 200
+
+
+def test_ai_requests_share_the_strict_llm_limit(client: TestClient, tokens: TokenFactory) -> None:
+    t = h(tokens.customer(uuid.uuid4()))
+    codes = [client.post("/api/v1/ai/chat", json={"message": "hi there"}, headers=t).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert client.get("/api/v1/ai/conversations", headers=t).status_code == 200  # reading history uses the general limit
+
+
+def test_spec_name_for_the_agent_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    from api_gateway.config import Settings
+
+    monkeypatch.setenv("AI_AGENT_SERVICE_URL", "http://agent-service:8012")
+    assert Settings(_env_file=None).upstreams()["agent"] == "http://agent-service:8012"  # type: ignore[call-arg]
+    monkeypatch.setenv("AGENT_URL", "http://other:9000")
+    assert Settings(_env_file=None).upstreams()["agent"] == "http://other:9000"  # type: ignore[call-arg]

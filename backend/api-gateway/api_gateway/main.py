@@ -192,7 +192,13 @@ def create_application(
                 params=request.query_params,
                 content=body,
                 headers=headers,
-                timeout=settings.assistant_timeout_seconds if service == "assistant" else httpx.USE_CLIENT_DEFAULT,
+                timeout=(
+                    settings.assistant_timeout_seconds
+                    if service == "assistant"
+                    else settings.agent_timeout_seconds
+                    if service == "agent"
+                    else httpx.USE_CLIENT_DEFAULT
+                ),
             )
         except httpx.TimeoutException:
             return JSONResponse(error_body("UPSTREAM_TIMEOUT", f"{service} service timed out"), status_code=504)

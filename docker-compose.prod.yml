@@ -1,12 +1,15 @@
-# Production overrides for the Azure Ubuntu VM:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
-# - HTTPS on 443 (certificates from certbot on the host, mounted read-only)
-# - documents in Azure Blob Storage via the VM's managed identity
-# - JSON logs with rotation, prod settings (no API docs, secure cookies, staff MFA)
+
+# Production overrides for the Azure Ubuntu VM.
+# HTTP access through the Azure VM public IP.
+# Documents and knowledge-base files use Azure Blob Storage.
+# JSON logs with rotation and production settings.
+
 x-logging: &logging
   logging:
     driver: json-file
-    options: { max-size: "20m", max-file: "5" }
+    options:
+      max-size: "20m"
+      max-file: "5"
 
 x-prod-env: &prod-env
   APP_ENV: prod
@@ -14,31 +17,82 @@ x-prod-env: &prod-env
 services:
   web:
     <<: *logging
-    ports: ["80:80", "443:443"]
-    volumes:
-      - /etc/letsencrypt:/etc/letsencrypt:ro
-      - ./infrastructure/nginx/tls.conf.template:/etc/nginx/templates/tls.conf.template:ro
-  api-gateway: { <<: *logging, environment: { <<: *prod-env } }
+    ports:
+      - "80:80"
+
+  api-gateway:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
   auth-service:
     <<: *logging
-    # Email verification needs a real mail sender; set REQUIRE_EMAIL_VERIFICATION=false in .env until you have one.
-    environment: { <<: *prod-env, COOKIE_SECURE: "true", STAFF_MFA_REQUIRED: "true", REQUIRE_EMAIL_VERIFICATION: "${REQUIRE_EMAIL_VERIFICATION:-true}" }
-  customer-service: { <<: *logging, environment: { <<: *prod-env } }
-  product-service: { <<: *logging, environment: { <<: *prod-env } }
-  quotation-service: { <<: *logging, environment: { <<: *prod-env } }
-  policy-service: { <<: *logging, environment: { <<: *prod-env } }
-  payment-service: { <<: *logging, environment: { <<: *prod-env } }
-  claims-service: { <<: *logging, environment: { <<: *prod-env } }
+    environment:
+      <<: *prod-env
+      COOKIE_SECURE: "false"
+      STAFF_MFA_REQUIRED: "true"
+      REQUIRE_EMAIL_VERIFICATION: "${REQUIRE_EMAIL_VERIFICATION:-false}"
+
+  customer-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  product-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  quotation-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  policy-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  payment-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  claims-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
   document-service:
     <<: *logging
-    # Customer, claim and generated policy documents in PRIVATE Azure Blob containers via the VM's managed identity.
-    environment: { <<: *prod-env, STORAGE_PROVIDER: azure_blob, AZURE_STORAGE_CONTAINER: documents }
-  notification-service: { <<: *logging, environment: { <<: *prod-env } }
-  audit-service: { <<: *logging, environment: { <<: *prod-env } }
+    environment:
+      <<: *prod-env
+      STORAGE_PROVIDER: azure_blob
+      AZURE_STORAGE_CONTAINER: documents
+
+  notification-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  audit-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
   assistant-service:
     <<: *logging
-    # Knowledge-base PDFs in a PRIVATE Azure Blob container via the VM's managed identity (local storage is refused in prod).
-    # Set AZURE_STORAGE_ACCOUNT_URL and the FOUNDRY_* / AZURE_SEARCH_* settings in the Compose .env.
-    environment: { <<: *prod-env, KNOWLEDGE_STORAGE: azure_blob }
-  postgres: { <<: *logging }
-  rabbitmq: { <<: *logging }
+    environment:
+      <<: *prod-env
+      KNOWLEDGE_STORAGE: azure_blob
+
+  agent-service:
+    <<: *logging
+    environment:
+      <<: *prod-env
+
+  postgres:
+    <<: *logging
+
+  rabbitmq:
+    <<: *logging

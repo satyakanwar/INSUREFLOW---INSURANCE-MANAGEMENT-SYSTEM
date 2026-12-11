@@ -5,6 +5,7 @@ import { AssistantWidget } from "./components/assistant/AssistantWidget";
 import { Shell } from "./components/layout/Shell";
 import { Loading } from "./components/ui/ui";
 import { useAuth } from "./lib/auth";
+import { AiAssistantPage } from "./pages/ai-assistant";
 import { ApplicationDetailPage, ApplicationsPage, ApplyPage } from "./pages/applications";
 import { AssistantPage } from "./pages/assistant";
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from "./pages/auth";
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="claims" element={<ClaimsPage />} />
         <Route path="claims/new" element={<NewClaimPage />} />
         <Route path="claims/:id" element={<ClaimDetailPage />} />
+        <Route path="ai-assistant" element={<AiAssistantPage />} />
         <Route path="assistant" element={<AssistantPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="profile" element={<ProfilePage />} />

@@ -156,6 +156,8 @@ Solid arrows are synchronous HTTP calls; dotted arrows are asynchronous events.
 | **Audit** | 8010 | `audit_db` | `/audit-records` (search, staff), `/audit-records/export`, `POST /internal/audit-records` (service token only) | – | all events |
 | **Assistant** | 8011 | `assistant_db` | `POST /assistant/ask` (public, own rate limit): help widget, RAG over help articles + public `/plans` (ADR-015, ADR-016) · `POST /assistant/chat`, `/assistant/conversations` (signed-in users): RAG over uploaded PDF/DOCX with document/page/version citations and saved conversations (Client Portal *AI Assistant*, Admin Portal *AI Knowledge Assistant*) · `/assistant/documents` (`knowledge:manage`): upload, metadata, allowed staff roles, replace file, re-index, re-index all, delete. Background ingestion worker (database work queue); Azure Blob + Azure AI Search + Microsoft Foundry (gpt-oss-20b for answers, a separate embedding deployment) through the `llm` provider layer, or local fallbacks (ADR-017, ADR-018, RAG_IMPLEMENTATION.md) | KnowledgeDocumentUploaded, KnowledgeDocumentUpdated, KnowledgeDocumentIndexed, KnowledgeDocumentIndexingFailed, KnowledgeDocumentDeleted | – |
 
+| **Agent** (ADR-021) | 8012 | `agent_db` | `POST /ai/chat` (LangGraph supervisor → Customer Support / Document Verification / Claims Analysis agents), `/ai/conversations`, `POST /ai/documents/verify`, `/ai/documents/{id}/verification`, `POST /ai/claims/analyze` and `/ai/claims/{id}/analysis` (claims staff), `GET /ai/health` (public). Read-only tools over the other services' APIs with the caller's JWT; never decides (Client Portal *AI Assistant*, Admin Portal *AI Claims Assistant*) | DocumentAiVerificationCompleted, ClaimAiAnalysisCompleted | DocumentUploaded (automatic checks) |
+
 Every service also exposes `/health/live`, `/health/ready` (checks DB and broker) and `/internal/stats` (service token only).
 
 ## 6. Inside a microservice
@@ -925,6 +927,7 @@ Each decision gets its own file in `docs/adr/`.
 | 018 | Microsoft Foundry LLM layer (gpt-oss-20b, any endpoint shape) + shared Blob storage adapters | Model/provider is configuration; one private storage implementation |
 | 019 | AI claim assessment inside claims-service: documents -> extraction -> deterministic checks -> guarded proposal; officer decides | Faster, consistent claim review without taking the decision away from a human |
 | 020 | AI KYC validation inside customer-service: ID reading, rule checks, fraud flags, guarded recommendation, automatic re-upload request; underwriter decides | Instant feedback for customers, faster and safer KYC review |
+| 021 | Multi-agent `agent-service` (port 8012): Customer Support, Document Verification and Claims Analysis agents coordinated by a LangGraph supervisor; read-only tools with the caller's JWT; never decides | AI help for customers and claims officers without duplicating services or moving decisions away from people |
 
 ## 17. Risks and open items
 

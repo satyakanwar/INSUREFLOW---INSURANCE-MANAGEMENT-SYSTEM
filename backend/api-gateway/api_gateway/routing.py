@@ -22,6 +22,7 @@ ROUTES: list[tuple[str, str]] = [
     ("/api/v1/delivery-logs", "notification"),
     ("/api/v1/audit-records", "audit"),
     ("/api/v1/assistant", "assistant"),
+    ("/api/v1/ai", "agent"),  # multi-agent AI (ADR-021)
 ]
 
 PUBLIC: list[tuple[str, re.Pattern[str]]] = [
@@ -35,12 +36,21 @@ PUBLIC: list[tuple[str, re.Pattern[str]]] = [
     ("GET", re.compile(r"^/api/v1/documents/download/[^/]+$")),
     ("POST", re.compile(r"^/api/v1/payments/webhooks/[a-z]+$")),
     ("POST", re.compile(r"^/api/v1/assistant/ask$")),
+    ("GET", re.compile(r"^/api/v1/ai/health$")),
 ]
 
 BLOCKED = [re.compile(r"(^|/)internal(/|$)"), re.compile(r"^/api/v1/auth/service-token$")]
-STAFF_ONLY = ("/api/v1/users", "/api/v1/roles", "/api/v1/audit-records", "/api/v1/delivery-logs", "/api/v1/refunds", "/api/v1/tax-settings")
+STAFF_ONLY = (
+    "/api/v1/users",
+    "/api/v1/roles",
+    "/api/v1/audit-records",
+    "/api/v1/delivery-logs",
+    "/api/v1/refunds",
+    "/api/v1/tax-settings",
+    "/api/v1/ai/claims",  # Claims Analysis Agent: claims staff only (checked again in agent-service)
+)
 # Assistant endpoints that may call an LLM get their own, stricter per-IP limit; the rest (conversations, documents) use the general one.
-ASSISTANT = re.compile(r"^/api/v1/assistant/(ask|chat)$")
+ASSISTANT = re.compile(r"^/api/v1/(assistant/(ask|chat)|ai/(chat|documents/verify|claims/analyze))$")
 AUTH_SENSITIVE = re.compile(r"^/api/v1/auth/(register|customer/login|staff/login|password/forgot|password/reset|verify-email)$")
 
 
